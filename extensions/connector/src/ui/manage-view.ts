@@ -643,6 +643,8 @@ async function refresh(data: ManageData): Promise<void> {
 export function applyEvent(data: ManageData, event: HubEvent): boolean {
   switch (event.type) {
     case "log":
+      // Watching starts at the ring's oldest event, which repeats lines already read from hub.log.
+      if (data.logs.some((l) => l.text === event.text && Math.abs(l.at - event.at) <= 1000)) return false
       data.logs.push({ at: event.at, level: event.level, text: event.text })
       if (data.logs.length > 200) data.logs.splice(0, data.logs.length - 200)
       return false
