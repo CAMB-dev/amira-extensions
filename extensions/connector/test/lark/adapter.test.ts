@@ -2,7 +2,11 @@
 // the real SDK WSClient connects to a local Bun.serve, events arrive as protobuf frames, and the
 // acks it sends back are inspected.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
-import { createLarkAdapter, type LarkAdapterOptions } from "../../src/adapters/lark/index.ts"
+import {
+  createLarkAdapter,
+  LARK_CAPABILITIES,
+  type LarkAdapterOptions,
+} from "../../src/adapters/lark/index.ts"
 import type { ActionReply, Inbound, PlatformAdapter } from "../../src/core/types.ts"
 import { ConnectorError } from "../../src/core/types.ts"
 import { createFakeLark, FAKE_APP_ID, FAKE_SECRET } from "./helpers/fake-lark.ts"
@@ -225,6 +229,11 @@ describe("inbound", () => {
 })
 
 describe("outbound", () => {
+  test("card edits (PATCH) carry no edit cap, so edit-mode streams do not roll over every 18 edits", () => {
+    expect(LARK_CAPABILITIES.edit).toBe(true)
+    expect(LARK_CAPABILITIES.maxEditsPerMessage).toBeUndefined()
+  })
+
   test("DM: create in the chat; group thread: reply in thread to the root; overrides", async () => {
     const n = fake.requests.length
     const dm = await adapter.post(`${T}:oc_dm:dm`, "hello **there**", { idempotencyKey: "k1" })

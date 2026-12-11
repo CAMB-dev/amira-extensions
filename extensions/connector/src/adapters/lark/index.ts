@@ -77,7 +77,8 @@ export const LARK_CAPABILITIES: Capabilities = {
   stream: "native",
   nativeStreamLimits: { maxMs: 600_000, maxChars: 100_000, elementChars: 30_000 },
   minUpdateIntervalMs: 500,
-  maxEditsPerMessage: 20,
+  // No maxEditsPerMessage: edit() always PATCHes a card, which has no edit cap. The 20-edit limit
+  // applies to PUT edits of text/post messages, which this adapter never makes.
   maxTextLength: 100_000,
   files: false,
   reactions: true,
