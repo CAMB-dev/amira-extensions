@@ -11,7 +11,7 @@ import { hubCall } from "../../src/hub/client.ts"
 import { Hub } from "../../src/hub/daemon.ts"
 import type { HubEvent, HubStatus, HubWatchResult } from "../../src/hub/protocol.ts"
 import type { ClaimResult, HubThreadInfo, PendingPair } from "../../src/hub/results.ts"
-import { readConfig } from "../../src/hub/store.ts"
+import { readConfig, readHubInfo } from "../../src/hub/store.ts"
 import { defaultHubFactories } from "../../src/hub/wiring.ts"
 import type { ConnectorConfig } from "../../src/store/schema.ts"
 import { eventually, FAKE_AMIRA_ARGV, readFakeLog, warmUp } from "../helpers/fake-amira.ts"
@@ -147,6 +147,46 @@ describe("hub + real wiring + fake amira child", () => {
     expect(readConfig(r.home)?.allowFrom).toContain("fake:carol")
     await r.fake.inject(r.fake.dm(STRANGER, "now answer me"))
     await eventually(() => r.finishes().length === 1, "reply to the paired user", 20_000)
+  })
+
+  test("a reconnect after a failed connect keeps the session pool open", async () => {
+    const h = sandbox()
+    configure(h.home, h.cwd, (c) => {
+      c.owner = "fake:owner"
+      c.allowFrom = ["fake:owner"]
+    })
+    const fake = createFakeAdapter()
+    const logFile = path.join(h.root, "amira.log")
+    const factories = defaultHubFactories({
+      amiraArgv: FAKE_AMIRA_ARGV,
+      pool: { env: { FAKE_AMIRA_LOG: logFile }, reapIntervalMs: 0, startupTimeoutMs: 60_000 },
+    })
+    let attempts = 0
+    const realStart = fake.start.bind(fake)
+    fake.start = (onInbound, signal) => {
+      // Feishu unreachable on the first attempt (boot before the network is up): the first
+      // connector is built, then closed before the retry.
+      if (++attempts === 1) return Promise.reject(new Error("network is unreachable"))
+      return realStart(onInbound, signal)
+    }
+    const hub = new Hub({
+      ...hubOptions(h.home).options,
+      ...factories,
+      retryMs: 50,
+      createAdapter: () => fake,
+    })
+    await hub.start()
+    cleanup = async () => {
+      await hub.stop()
+      h.cleanup()
+    }
+    await eventually(() => readHubInfo(h.home)?.status === "running", "reconnected", 10_000)
+    expect(attempts).toBe(2)
+    await fake.inject(fake.dm(OWNER, "hello after the retry"))
+    const finishes = () =>
+      fake.ops.filter((o) => o.op === "stream.finish") as unknown as { final: { outcome: string } }[]
+    await eventually(() => finishes().length === 1, "reply", 20_000)
+    expect(finishes()[0]!.final.outcome).toBe("done")
   })
 
   test("an approval card click answers the child; config.patch reaches the pool", async () => {

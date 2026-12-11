@@ -92,6 +92,24 @@ export function adaptConnector(
   }
 }
 
+/**
+ * The pool as the core connector sees it: everything but close(). The hub creates the pool once
+ * and closes it in its own teardown; the connector is rebuilt on every reconnect, and closing it
+ * must not close the pool the next connector shares.
+ */
+export function borrowedBackend(backend: SessionBackend): SessionBackend {
+  return {
+    acquire: (thread, opts) => backend.acquire(thread, opts),
+    release: (thread) => backend.release(thread),
+    active: () => backend.active(),
+    queued: () => backend.queued(),
+    get max() {
+      return backend.max
+    },
+    close: async () => {},
+  }
+}
+
 export interface WiringContext {
   amiraArgv: string[]
   env?: Record<string, string | undefined>
@@ -145,8 +163,9 @@ export function defaultHubFactories(
       const source = new FileConfigSource(deps.home, deps.config)
       const connector = createConnector({
         adapter: deps.adapter,
-        // createBackend above made it: the hub only knows it as something it can close.
-        backend: deps.backend as SessionBackend,
+        // createBackend above made it: the hub only knows it as something it can close, and
+        // closes it itself (Hub.teardown), so a reconnect's connector.close() leaves it open.
+        backend: borrowedBackend(deps.backend as SessionBackend),
         config: source,
         store: {
           threads: new ThreadStore(connectorPaths(deps.home).threads),
