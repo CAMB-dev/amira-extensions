@@ -45,10 +45,10 @@ bar and the list; F6 reaches the input.
 
 | Tab      | Shows                                                                                            | Keys                                                                                                                      |
 | -------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Overview | hub state, PID, uptime, last error; connection; sessions; pending approvals and pairing requests | `s` start · `S` stop · `R` restart · `t` test connection · `l` hub log · `u` set up again                                 |
+| Overview | hub state, PID, uptime, last error; connection; sessions; pending approvals and pairing requests | `s` start · `x` stop · `r` restart · `t` test connection · `l` hub log · `u` set up again                                 |
 | Threads  | chats and their threads, with state (working / idle / blocked / released)                        | Enter recent activity · `x` stop the turn · `r` release the process · `n` new session · `m` mute                          |
 | Response | DM and group policies, what chat shows, per-group overrides and workspaces                       | Enter choose · `c` set a group's workspace · `.` use the current directory                                                |
-| Access   | owner, allowlist and approvers, pairing requests                                                 | `a` add · `d` remove · `p` toggle approver · `o` claim code · on a request `y` approve, `Y` approve as approver, `n` deny |
+| Access   | owner, allowlist and approvers, pairing requests                                                 | `a` add · `d` remove · `p` toggle approver · `o` claim code · on a request `y` approve, `p` approve as approver, `n` deny |
 | Logs     | hub log lines as they arrive                                                                     | `f` only warnings and errors                                                                                              |
 
 Credentials are not edited in the manager (its prompts cannot mask input): `u` closes it and runs

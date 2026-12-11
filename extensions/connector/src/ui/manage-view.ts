@@ -245,7 +245,7 @@ function overviewTab(data: ManageData, width = 100): UiNode {
       },
       { node: { type: "spacer" } },
       {
-        node: hint("s start · S stop · R restart · t test connection · l hub log · u set up again"),
+        node: hint("s start · x stop · r restart · t test connection · l hub log · u set up again"),
         size: 1,
       },
     ],
@@ -473,7 +473,7 @@ function accessTab(data: ManageData): UiNode {
       { node: { type: "tree", id: "access", items, expanded: "all" } },
       {
         node: hint(
-          "a add · d remove · p toggle approver · o owner claim code · on a request: y approve · Y approve as approver · n deny",
+          "a add · d remove · p toggle approver · o owner claim code · on a request: y approve · p approve as approver · n deny",
         ),
         size: 2,
       },
@@ -806,7 +806,7 @@ async function onKey(data: ManageData, key: string, view: UiControl): Promise<vo
             return "Hub started."
           })
         break
-      case "S":
+      case "x":
         if (!data.snap.running) data.notice = { text: "The hub is not running.", tone: "muted" }
         else if (
           await view.confirm("Stop the hub? Chat sessions end.", { yes: "stops it", no: "keeps it running" })
@@ -816,7 +816,7 @@ async function onKey(data: ManageData, key: string, view: UiControl): Promise<vo
             return "Hub stopped."
           })
         break
-      case "R":
+      case "r":
         if (await view.confirm("Restart the hub? Running turns are aborted.", { yes: "restarts it" }))
           return run(data, "Restarting the hub…", async () => {
             await data.control.restart()
@@ -957,10 +957,10 @@ async function onKey(data: ManageData, key: string, view: UiControl): Promise<vo
     }
     if (sel.startsWith("pair|")) {
       const code = sel.slice(5)
-      if (key === "y" || key === "Y")
+      if (key === "y" || key === "p")
         return run(data, "Approving…", async () => {
-          const r = await data.control.approvePair(code, key === "Y")
-          return `Approved ${r.name ?? r.user}${key === "Y" ? " as approver" : ""}.`
+          const r = await data.control.approvePair(code, key === "p")
+          return `Approved ${r.name ?? r.user}${key === "p" ? " as approver" : ""}.`
         })
       if (key === "n")
         return run(data, "Denying…", async () => {
@@ -976,7 +976,9 @@ async function onKey(data: ManageData, key: string, view: UiControl): Promise<vo
   }
 }
 
-const KEYS = ["s", "S", "R", "t", "l", "u", "x", "r", "n", "m", "c", ".", "a", "d", "p", "o", "y", "Y", "f"]
+// Lowercase only: the host matches a view key by key name, so Shift+S arrives as "s" and an
+// uppercase key could never fire.
+const KEYS = ["s", "t", "l", "u", "x", "r", "n", "m", "c", ".", "a", "d", "p", "o", "y", "f"]
 
 export function createManageView(): ViewDefinition<ManageData> {
   return {

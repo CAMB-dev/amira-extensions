@@ -88,7 +88,7 @@ test("overview: running hub card, connection table and sessions; stopped hub say
   expect(running).toContain("Amira")
   expect(running).toContain("connected")
   expect(running).toContain("2 active · 1 busy · 0 queued")
-  expect(running).toContain("s start · S stop · R restart")
+  expect(running).toContain("s start · x stop · r restart")
   const stopped = textOf(
     tab(manageViewUi(data({ snap: snapshot({ running: false, status: undefined }) }), ctx), "overview"),
   )
@@ -218,12 +218,12 @@ test("keys: stop asks first, test reports, Access approves the selected request,
   const control = d.control as FakeControl
   const v = new FakeView()
   d.view = v
-  view.onEvent?.({ type: "key", key: "S" }, d, v)
+  view.onEvent?.({ type: "key", key: "x" }, d, v)
   await tick(5)
   expect(v.confirms[0]).toContain("Stop the hub?")
   expect(control.calls).not.toContain("stop")
   v.answers.confirm = true
-  view.onEvent?.({ type: "key", key: "S" }, d, v)
+  view.onEvent?.({ type: "key", key: "x" }, d, v)
   await tick(5)
   expect(control.calls).toContain("stop")
 
@@ -233,7 +233,7 @@ test("keys: stop asks first, test reports, Access approves the selected request,
 
   view.onEvent?.({ type: "tab", id: "tabs", key: "access" }, d, v)
   view.onEvent?.({ type: "select", id: "access", key: "pair|123456" }, d, v)
-  view.onEvent?.({ type: "key", key: "Y" }, d, v)
+  view.onEvent?.({ type: "key", key: "p" }, d, v)
   await tick(5)
   expect(control.calls).toContain("approve 123456 true")
   expect(d.notice?.text).toBe("Approved Bob as approver.")
