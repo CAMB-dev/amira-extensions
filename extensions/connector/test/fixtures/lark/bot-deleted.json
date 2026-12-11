@@ -1,0 +1,21 @@
+{
+  "_source": "Constructed from the im.chat.member.bot.added_v1 / deleted_v1 docs; replace with live payloads after spec 17.4.",
+  "schema": "2.0",
+  "header": {
+    "event_id": "ev_del_1",
+    "event_type": "im.chat.member.bot.deleted_v1",
+    "create_time": "1765440000000",
+    "token": "",
+    "app_id": "cli_0123456789abcdef",
+    "tenant_key": "tenant_x"
+  },
+  "event": {
+    "chat_id": "oc_group",
+    "operator_id": {
+      "open_id": "ou_alice"
+    },
+    "external": false,
+    "operator_tenant_key": "tenant_x",
+    "name": "Project group"
+  }
+}
