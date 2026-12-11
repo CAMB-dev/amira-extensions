@@ -31,6 +31,7 @@ import {
   newToken,
   paths,
   readConfig,
+  readHubInfo,
   readThreadsFile,
   resolveLarkCredentials,
   writeConfig,
@@ -73,6 +74,9 @@ export interface HubConnector {
   resetThread?(thread: ThreadRef): Promise<boolean | undefined> | boolean | undefined
   muteThread?(thread: ThreadRef, muted: boolean): Promise<boolean | undefined> | boolean | undefined
   tail?(thread: ThreadRef, limit: number): HubTailEntry[] | undefined
+  /** Owner claim owned by the core gate (preferred over the hub fallback). */
+  createClaim?(): { code: string; expiresAt: number; hash?: string }
+  restoreClaim?(hash: string, expiresAt: number): void
   close(): Promise<void>
 }
 
@@ -169,6 +173,7 @@ export class Hub {
   private reloadTimer: ReturnType<typeof setTimeout> | undefined
   private stopping: Promise<void> | undefined
   private claim: { hash: string; expiresAt: number; attempts: number } | undefined
+  private claimInfo: { hash: string; expiresAt: number } | undefined
   private collectSeenAll = false
   private credentials: LarkCredentials | undefined
 
@@ -221,6 +226,9 @@ export class Hub {
       if (!config.platforms.lark?.enabled || !credentials)
         throw new HubError("No Feishu/Lark app is configured; run amira connector setup", 4, "not_configured")
       this.credentials = credentials
+      const previous = readHubInfo(home)
+      if (previous?.claimHash && (previous.claimExpiresAt ?? 0) > this.now())
+        this.claimInfo = { hash: previous.claimHash, expiresAt: previous.claimExpiresAt! }
       try {
         this.server = await listenHub(endpointFor(home), this.token, (request, signal) =>
           this.handle(request, signal),
@@ -268,10 +276,14 @@ export class Hub {
         log: this.log,
         now: this.now,
         startedAt: this.startedAt,
-        emit: (event) => this.ring.push(event),
+        emit: (event) => this.emit(event),
         claims: { tryClaim: (text, user, thread) => this.tryClaim(text, user, thread) },
       })
       this.connector = connector
+      if (this.claimInfo && this.claimInfo.expiresAt > this.now()) {
+        if (connector.restoreClaim) connector.restoreClaim(this.claimInfo.hash, this.claimInfo.expiresAt)
+        else this.claim = { ...this.claimInfo, attempts: 0 }
+      }
       const controller = new AbortController()
       this.adapterAbort = controller
       const onInbound: InboundHandler = (event) => {
@@ -332,7 +344,9 @@ export class Hub {
       status,
       startedAt: this.startedAt,
       ...(this.lastError ? { lastError: this.lastError } : {}),
-      ...(this.claim ? { claimHash: this.claim.hash, claimExpiresAt: this.claim.expiresAt } : {}),
+      ...(this.claimInfo && this.claimInfo.expiresAt > this.now()
+        ? { claimHash: this.claimInfo.hash, claimExpiresAt: this.claimInfo.expiresAt }
+        : {}),
     }
     try {
       writeHubInfo(this.options.home, info)
@@ -389,9 +403,19 @@ export class Hub {
   // ---------- claim ----------
 
   createClaim(): ClaimResult {
+    // The core gate owns claims when it offers them; the hub keeps only the hash for hub.json.
+    const delegated = this.connector?.createClaim?.()
+    if (delegated) {
+      this.claim = undefined
+      this.claimInfo = { hash: delegated.hash ?? sha(delegated.code), expiresAt: delegated.expiresAt }
+      this.writeInfo(this.fileStatus)
+      this.log.info("access", "owner claim code created")
+      return { code: delegated.code, expiresAt: delegated.expiresAt }
+    }
     const code = makeClaimCode()
     const expiresAt = this.now() + CLAIM_TTL_MS
     this.claim = { hash: sha(code), expiresAt, attempts: 0 }
+    this.claimInfo = { hash: this.claim.hash, expiresAt }
     this.writeInfo(this.fileStatus)
     this.log.info("access", "owner claim code created")
     return { code, expiresAt }
@@ -406,12 +430,14 @@ export class Hub {
       claim.attempts++
       if (this.now() > claim.expiresAt || claim.attempts >= CLAIM_MAX_ATTEMPTS) {
         this.claim = undefined
+        this.claimInfo = undefined
         this.writeInfo(this.fileStatus)
         this.log.warn("access", "owner claim code invalidated (expired or too many attempts)")
       }
       return false
     }
     this.claim = undefined
+    this.claimInfo = undefined
     const key = userKeyOf(user)
     this.mutateConfig((c) => {
       c.owner = key
@@ -608,6 +634,10 @@ export class Hub {
 
   /** Emits an event for watchers (also used by wiring for thread state the core reports). */
   emit(event: HubEventDraft): void {
+    if (event.type === "claimed" && this.claimInfo) {
+      this.claimInfo = undefined
+      this.writeInfo(this.fileStatus)
+    }
     this.ring.push(event)
   }
 

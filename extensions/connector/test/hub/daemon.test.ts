@@ -6,7 +6,17 @@ import type { HubStatus, HubWatchResult } from "../../src/hub/protocol.ts"
 import type { ClaimResult, HubThreadInfo, PendingPair } from "../../src/hub/results.ts"
 import { paths, readConfig, readHubInfo } from "../../src/hub/store.ts"
 import type { ConnectorConfig } from "../../src/store/schema.ts"
-import { APP_SECRET, type CaughtError, configure, dm, fail, hubOptions, sandbox, tick } from "./helpers.ts"
+import {
+  APP_SECRET,
+  type CaughtError,
+  configure,
+  dm,
+  fail,
+  hubOptions,
+  StubConnector,
+  sandbox,
+  tick,
+} from "./helpers.ts"
 
 async function running(mutate?: (c: ConnectorConfig) => void, over: Parameters<typeof hubOptions>[1] = {}) {
   const h = sandbox()
@@ -273,5 +283,60 @@ test("stop over IPC closes connector and backend, writes stopped and removes the
     )
   } finally {
     t.h.cleanup()
+  }
+})
+
+test("a claim code survives a hub restart (hash in hub.json); a core gate that owns claims is preferred", async () => {
+  const h = sandbox()
+  configure(h.home, h.cwd)
+  try {
+    const first = new Hub(hubOptions(h.home).options)
+    await first.start()
+    const { code } = await hubCall<ClaimResult>(h.home, { op: "claim.create" })
+    await first.stop()
+    const t = hubOptions(h.home)
+    const second = new Hub(t.options)
+    await second.start()
+    t.adapter.inject(dm(code))
+    expect(readConfig(h.home)!.owner).toBe("lark:ou_alice")
+    await second.stop()
+
+    const restored: string[] = []
+    const gated = hubOptions(h.home, {
+      createConnector: (deps) =>
+        Object.assign(new StubConnector(deps), {
+          createClaim: () => ({ code: "482193-07", expiresAt: Date.now() + 1000, hash: "f".repeat(64) }),
+          restoreClaim: (hash: string) => restored.push(hash),
+        }),
+    })
+    const third = new Hub(gated.options)
+    await third.start()
+    expect(await hubCall<ClaimResult>(h.home, { op: "claim.create" })).toMatchObject({ code: "482193-07" })
+    expect(readHubInfo(h.home)!.claimHash).toBe("f".repeat(64))
+    await third.stop()
+    const fourth = new Hub(gated.options)
+    await fourth.start()
+    expect(restored).toEqual(["f".repeat(64)])
+    await fourth.stop()
+  } finally {
+    h.cleanup()
+  }
+})
+
+test("config.patch refuses a working directory that does not exist", async () => {
+  const t = await running()
+  try {
+    const { config } = await t.call<{ config: ConnectorConfig }>({ op: "config.get" })
+    const missing = await t
+      .call({
+        op: "config.patch",
+        rev: config.rev,
+        patch: { chats: { "lark:a:b": { cwd: `${t.h.cwd}/nope` } } },
+      })
+      .then(fail, (e: CaughtError) => e)
+    expect(missing.code).toBe("invalid")
+    expect(missing.message).toContain("not an existing")
+  } finally {
+    await t.close()
   }
 })
