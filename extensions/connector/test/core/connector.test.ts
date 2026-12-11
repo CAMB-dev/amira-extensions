@@ -306,6 +306,20 @@ describe("approvals through the connector", () => {
     ])
   })
 
+  test("a stranger's text answer is ignored silently", async () => {
+    const s = await setup()
+    const root = s.fake.group("proj", ALICE, "go", { mention: true })
+    await s.fake.inject(root)
+    await flush()
+    s.session(root.thread).approval("r2")
+    await flush()
+    const id = s.connector.approvals.list()[0]!.id
+    const before = s.fake.sent.length
+    await s.fake.inject(s.fake.group("proj", BOB, `yes ${id}`, { root: root.msg.id }))
+    expect(s.fake.sent.length).toBe(before)
+    expect(s.connector.approvals.list()[0]!.state).toBe("pending")
+  })
+
   test("text fallback in the thread", async () => {
     const s = await setup({ adapter: { capabilities: { buttons: false } } })
     const e = s.fake.dm(OWNER, "go")

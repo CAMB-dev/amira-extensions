@@ -183,7 +183,9 @@ export function createConnector(deps: ConnectorDeps): Connector {
     }
 
     const command = parseChatCommand(e.text)
-    if (command?.name === "answer") {
+    // Answers count from allowed people only (approvers are checked again per request); a
+    // stranger's `yes <id>` is collected like any other message and gets no reply.
+    if (command?.name === "answer" && (allowed || gate.isApprover(userKey(e.from)))) {
       const text = await approvals.handleText(e.thread, e.from, command.verb, command.id)
       await reply(e, text)
       return
