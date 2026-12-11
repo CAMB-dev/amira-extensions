@@ -8,6 +8,7 @@ import path from "node:path"
 import { parseArgs } from "node:util"
 import type { PackageCommandContext } from "@amira/api"
 import { HubCallError, hubCall } from "./hub/client.ts"
+import { hubRunning, updateConfigAnywhere } from "./hub/config-ops.ts"
 import { Hub } from "./hub/daemon.ts"
 import { type SpawnDetached, startHub, stopHub } from "./hub/launcher.ts"
 import { type IdentityProbe, processIdentity } from "./hub/lock.ts"
@@ -197,48 +198,6 @@ function configSummary(config: ConnectorConfig | undefined) {
     owner: config?.owner ?? null,
     allowFrom: config?.allowFrom.length ?? 0,
     approvers: config?.approvers.length ?? 0,
-  }
-}
-
-/** Changes config.json through the hub when it runs (so it sees the change), directly otherwise. */
-async function updateConfig(home: string, mutate: (c: ConnectorConfig) => void): Promise<ConnectorConfig> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let current: ConnectorConfig | undefined
-    let viaHub = true
-    try {
-      current = (await hubCall<{ config: ConnectorConfig }>(home, { op: "config.get" }, { timeoutMs: 3000 }))
-        .config
-    } catch (error) {
-      if (!(error instanceof HubCallError)) throw error
-      viaHub = false
-      current = readConfig(home)
-    }
-    if (!current)
-      throw new HubError("Connector is not set up; run amira connector setup", 4, "not_configured")
-    const draft = structuredClone(current)
-    mutate(draft)
-    if (!viaHub) return writeConfig(home, draft)
-    const { version: _v, rev: _r, ...patch } = draft
-    try {
-      return (
-        await hubCall<{ config: ConnectorConfig }>(home, { op: "config.patch", rev: current.rev, patch })
-      ).config
-    } catch (error) {
-      if (error instanceof HubCallError && error.code === "conflict") continue
-      if (error instanceof HubCallError && error.code === "invalid")
-        throw new HubError(error.message, 2, "invalid")
-      throw error
-    }
-  }
-  throw new HubError("Config kept changing; try again")
-}
-
-async function hubRunning(home: string): Promise<boolean> {
-  try {
-    await hubCall(home, { op: "probe" }, { timeoutMs: 1500 })
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -616,7 +575,9 @@ export async function runConnectorCommand(
             throw usage("The value must be JSON, e.g. '\"summary\"', 4 or '[\"lark:ou_x\"]'")
           }
           const patch = patchAt(key!, value)
-          const written = await updateConfig(home, (draft) => Object.assign(draft, mergePatch(draft, patch)))
+          const written = await updateConfigAnywhere(home, (draft) =>
+            Object.assign(draft, mergePatch(draft, patch)),
+          )
           emit({ rev: written.rev, value: getPath(written, key) }, `Set ${key} (rev ${written.rev}).\n`)
           return 0
         }
@@ -627,7 +588,7 @@ export async function runConnectorCommand(
         arity(1)
         const user = args[0]!
         if (!USER_KEY.test(user)) throw usage("A user key looks like lark:ou_xxx")
-        const written = await updateConfig(home, (c) => {
+        const written = await updateConfigAnywhere(home, (c) => {
           if (sub === "allow") {
             if (!c.allowFrom.includes(user)) c.allowFrom.push(user)
             if (values.approver && !c.approvers.includes(user)) c.approvers.push(user)
@@ -649,7 +610,7 @@ export async function runConnectorCommand(
         const [action, user] = args as [string, string]
         if (action !== "add" && action !== "remove") throw usage("Use approvers add|remove <userKey>")
         if (!USER_KEY.test(user)) throw usage("A user key looks like lark:ou_xxx")
-        const written = await updateConfig(home, (c) => {
+        const written = await updateConfigAnywhere(home, (c) => {
           if (action === "add") {
             if (!c.approvers.includes(user)) c.approvers.push(user)
             if (!c.allowFrom.includes(user)) c.allowFrom.push(user)
@@ -691,7 +652,7 @@ export async function runConnectorCommand(
         } else {
           const entry = readConfig(home)?.pending.find((p) => p.code === code && p.at >= cutoff)
           if (!entry) throw new HubError(`No pending pairing request with code ${code}`, 1, "not_found")
-          await updateConfig(home, (c) => {
+          await updateConfigAnywhere(home, (c) => {
             c.pending = c.pending.filter((p) => p.code !== code)
             if (action === "approve" && !c.allowFrom.includes(entry.user)) c.allowFrom.push(entry.user)
             if (action === "approve" && values.approver && !c.approvers.includes(entry.user))
