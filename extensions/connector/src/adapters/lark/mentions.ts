@@ -35,7 +35,8 @@ export interface ParsedText {
   mentions: { key: string; openId?: string; name?: string; isBot: boolean }[]
 }
 
-const GAP = "\u0001"
+/** Marks where a mention was cut out (private-use character, never in real messages). */
+const GAP = ""
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -119,9 +120,9 @@ export function parseMessageText(
   // Each replacement eats one blank on either side and marks the gap; gaps collapse to one space and
   // vanish at line ends, so spacing elsewhere (code blocks, indentation) is left alone.
   text = text
-    .replace(/\u0001+/g, GAP)
-    .replace(/^\u0001|\u0001$/gm, "")
-    .replace(/\u0001/g, " ")
+    .replace(/+/g, GAP)
+    .replace(/^|$/gm, "")
+    .replace(//g, " ")
     .replace(/@_all(?![\w])/g, "@all")
     .trim()
   return { text, mentionsBot: mentions.some((m) => m.isBot), mentionAll, mentions }
