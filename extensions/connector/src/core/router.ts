@@ -192,7 +192,13 @@ export class ConnectorRouter implements Router {
     return latest ?? this.clock.now() - FIRST_CONTEXT_WINDOW_MS
   }
 
-  private async acquire(thread: ThreadRef, record: ThreadRecord, post: PostOptions): Promise<Controller> {
+  /** `local`: for text from this terminal, so waiting and a lost session are told in the tail only. */
+  private async acquire(
+    thread: ThreadRef,
+    record: ThreadRecord,
+    post: PostOptions,
+    local = false,
+  ): Promise<Controller> {
     const live = this.controllers.get(thread)
     if (live) return live
     // The working directory comes from config alone. If it changed, the old session (bound to
@@ -210,13 +216,9 @@ export class ConnectorRouter implements Router {
       onQueued: (ahead) => {
         if (told) return
         told = true
-        void this.opts.adapter
-          .post(
-            thread,
-            `Queued: ${ahead + 1} ${ahead ? "requests are" : "request is"} ahead of this one.`,
-            post,
-          )
-          .catch(() => {})
+        const text = `Queued: ${ahead + 1} ${ahead ? "requests are" : "request is"} ahead of this one.`
+        if (local) return this.addTail(thread, "notice", text)
+        void this.opts.adapter.post(thread, text, post).catch(() => {})
       },
     })
     const ctl: Controller = { session, unsubscribe: () => {}, post, state: "idle" }
@@ -225,9 +227,10 @@ export class ConnectorRouter implements Router {
     if (session.sessionId) this.opts.threads.update(thread, { sessionId: session.sessionId })
     if (session.resumeFailed) {
       this.addTail(thread, "notice", "The earlier session could not be found; started a new one.")
-      await this.opts.adapter
-        .post(thread, "The earlier session could not be found, so this is a new one.", post)
-        .catch(() => {})
+      if (!local)
+        await this.opts.adapter
+          .post(thread, "The earlier session could not be found, so this is a new one.", post)
+          .catch(() => {})
     }
     return ctl
   }
@@ -307,14 +310,19 @@ export class ConnectorRouter implements Router {
       thread,
       this.opts.threads.get(thread) ?? record,
       this.controllers.get(thread)?.post ?? {},
+      true,
     )
     const prompt = localPrompt(text)
     this.addTail(thread, "user", `Local terminal: ${text}`)
     if (ctl.session.busy) await ctl.session.steer(prompt.text, prompt.display)
     else {
+      // A turn this text starts answers no chat message: none gets its done or error reaction.
+      const chatMsg = ctl.lastMsg
+      ctl.lastMsg = undefined
       try {
         await ctl.session.prompt(prompt.text, prompt.display)
       } catch (error) {
+        ctl.lastMsg = chatMsg
         if (!(error instanceof SessionError && error.code === "busy")) throw error
         await ctl.session.steer(prompt.text, prompt.display)
       }

@@ -7,12 +7,12 @@ import { memoryConfigSource } from "../../src/store/config.ts"
 import { ThreadStore } from "../../src/store/threads.ts"
 import { FakeBackend, type FakeSession } from "../helpers/fake-backend.ts"
 import { FakeClock, flush } from "../helpers/fake-clock.ts"
-import { OWNER, testConfig } from "../helpers/fixtures.ts"
+import { ALICE, OWNER, testConfig } from "../helpers/fixtures.ts"
 
-async function setup() {
+async function setup(max = 4) {
   const clock = new FakeClock()
   const fake = createFakeAdapter({ now: () => clock.now() })
-  const backend = new FakeBackend(4)
+  const backend = new FakeBackend(max)
   const threads = new ThreadStore(undefined, clock)
   const connector = createConnector({
     adapter: fake,
@@ -94,4 +94,56 @@ test("an unknown thread is refused; a failure rejects and lands in the tail, not
     text: "Could not send your message: no amira on PATH",
   })
   expect(s.fake.sent.length).toBe(posted)
+})
+
+test("a local send waiting for a full pool or replacing a lost session says so in the tail, not the chat", async () => {
+  const s = await setup(1)
+  const a = s.fake.dm(OWNER, "a")
+  await s.fake.inject(a)
+  const lost = s.session(a.thread).sessionId
+  s.session(a.thread).end()
+  s.backend.closeSession(a.thread)
+  const b = s.fake.dm(ALICE, "b")
+  await s.fake.inject(b)
+  s.session(b.thread).end()
+  await flush()
+  const posted = s.fake.sent.length
+  s.backend.missing.add(lost)
+  const pending = s.connector.router.send(a.thread, "are you there")
+  await flush()
+  expect(s.connector.tail(a.thread).at(-1)).toMatchObject({
+    kind: "notice",
+    text: "Queued: 1 request is ahead of this one.",
+  })
+  s.backend.closeSession(b.thread)
+  await pending
+  expect(s.connector.tail(a.thread).map((t) => t.text)).toContain(
+    "The earlier session could not be found; started a new one.",
+  )
+  // Only the reply's stream reaches the chat.
+  expect(s.fake.sent.slice(posted).map((m) => s.fake.textOf(m))).toEqual(["Thinking…"])
+})
+
+test("a turn the local text starts leaves the earlier chat message's reactions alone", async () => {
+  const s = await setup()
+  const e = s.fake.dm(OWNER, "hello")
+  await s.fake.inject(e)
+  await flush()
+  s.session(e.thread).end()
+  await flush()
+  const reactions = () => s.fake.ops.filter((o) => o.op === "react").length
+  const before = reactions()
+  expect(before).toBeGreaterThan(0)
+  await s.connector.router.send(e.thread, "one more thing")
+  await flush()
+  s.session(e.thread).end("error", "boom")
+  await flush()
+  expect(reactions()).toBe(before)
+
+  // A chat message afterwards gets its reactions as usual.
+  await s.fake.inject(s.fake.dm(OWNER, "next"))
+  await flush()
+  s.session(e.thread).end()
+  await flush()
+  expect(reactions()).toBeGreaterThan(before)
 })
