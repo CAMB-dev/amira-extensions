@@ -307,8 +307,10 @@ test("status item text and tone", () => {
 })
 
 test("log events already read from hub.log are not shown twice", () => {
-  const d = data({ logs: [{ at: 1000, level: "info", text: "hub: starting" }] })
-  expect(applyEvent(d, { seq: 1, at: 1001, type: "log", level: "info", text: "hub: starting" })).toBe(false)
-  applyEvent(d, { seq: 2, at: 1002, type: "log", level: "info", text: "hub: connected" })
-  expect(d.logs.map((l) => l.text)).toEqual(["hub: starting", "hub: connected"])
+  const read = [{ at: 1000, level: "info" as const, text: "core: message" }]
+  const d = data({ logs: [...read], replay: [...read] })
+  expect(applyEvent(d, { seq: 1, at: 1001, type: "log", level: "info", text: "core: message" })).toBe(false)
+  // A second, real line with the same text in the same second is kept.
+  applyEvent(d, { seq: 2, at: 1002, type: "log", level: "info", text: "core: message" })
+  expect(d.logs.map((l) => l.text)).toEqual(["core: message", "core: message"])
 })

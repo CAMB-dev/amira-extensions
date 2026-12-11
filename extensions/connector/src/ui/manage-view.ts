@@ -67,6 +67,8 @@ export interface ManageData {
    * so the manager does not notify too (it would say everything twice).
    */
   onAccess?: () => void
+  /** hub.log lines read on open that the watch ring may send again. */
+  replay?: LogEntry[]
 }
 
 export type ManagePage =
@@ -643,8 +645,15 @@ async function refresh(data: ManageData): Promise<void> {
 export function applyEvent(data: ManageData, event: HubEvent): boolean {
   switch (event.type) {
     case "log":
-      // Watching starts at the ring's oldest event, which repeats lines already read from hub.log.
-      if (data.logs.some((l) => l.text === event.text && Math.abs(l.at - event.at) <= 1000)) return false
+      // Watching starts at the ring's oldest event, which repeats lines already read from hub.log:
+      // each of those lines absorbs one matching event.
+      if (data.replay) {
+        const i = data.replay.findIndex((l) => l.text === event.text && Math.abs(l.at - event.at) <= 1000)
+        if (i >= 0) {
+          data.replay.splice(i, 1)
+          return false
+        }
+      }
       data.logs.push({ at: event.at, level: event.level, text: event.text })
       if (data.logs.length > 200) data.logs.splice(0, data.logs.length - 200)
       return false
@@ -999,6 +1008,7 @@ export function createManageView(): ViewDefinition<ManageData> {
     onOpen(data, view) {
       data.view = view
       data.logs = data.logs.length ? data.logs : data.control.logTail(200)
+      data.replay = [...data.logs]
       view.setState({ activeTabs: { tabs: data.tab } })
       const controller = new AbortController()
       data.watchAbort = controller
