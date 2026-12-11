@@ -170,7 +170,7 @@ test("an expired code leaves the view open with r for a new code; Esc cancels wi
     const running = runSetup(t.c)
     await tick(30)
     expect(data?.phase).toBe("expired")
-    data?.controller?.key("i", view!)
+    data?.controller?.key("v", view!)
     expect(data?.invert).toBe(true)
     data?.controller?.key("a", view!)
     expect(data?.linkOnly).toBe(true)

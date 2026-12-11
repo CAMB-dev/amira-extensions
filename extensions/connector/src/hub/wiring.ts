@@ -123,7 +123,12 @@ export function defaultHubFactories(
   return {
     async createAdapter({ credentials, log }): Promise<PlatformAdapter> {
       const mod = await load(LARK_ADAPTER)
-      return mod.createLarkAdapter({ ...credentials, log: scopedLogger(log, "lark") })
+      // B's LarkLog is (level, msg, fields).
+      return mod.createLarkAdapter({
+        ...credentials,
+        log: (level: "debug" | "info" | "warn" | "error", msg: string, fields?: Record<string, unknown>) =>
+          log.log(level, "lark", msg, fields),
+      })
     },
     async createBackend({ config, log }): Promise<HubSessionBackend> {
       holder ??= configHolder(config)

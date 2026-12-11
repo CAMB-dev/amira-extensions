@@ -96,6 +96,11 @@ const presetLabel = (policy: ResponsePolicy | undefined, dm = false): string => 
 
 const muted = (text: string): ViewSegment => ({ kind: "muted", text })
 const plain = (text: string): ViewSegment => ({ kind: "text", text })
+/** One cell of padding inside a box, like the transcript's cards. */
+const padded = (node: UiNode): UiNode => ({
+  type: "row",
+  children: [{ node: { type: "spacer" }, size: 1 }, { node }, { node: { type: "spacer" }, size: 1 }],
+})
 const hint = (text: string): UiNode => ({ type: "text", lines: [{ kind: "muted", text, wrap: true }] })
 const radio = (on: boolean): ViewSegment[] => [{ kind: on ? "accent" : "muted", text: on ? "◉ " : "○ " }]
 
@@ -109,7 +114,7 @@ function stateChip(snap: Snapshot): ViewSegment {
 
 // ---------- tabs ----------
 
-function overviewTab(data: ManageData): UiNode {
+function overviewTab(data: ManageData, width = 100): UiNode {
   const { snap } = data
   const status = snap.status
   const hub: ViewLine[] = []
@@ -187,7 +192,7 @@ function overviewTab(data: ManageData): UiNode {
         plain("Pending: "),
         {
           kind: status?.pendingApprovals ? "warning" : "text",
-          text: `${status?.pendingApprovals ?? 0} approvals`,
+          text: `${status?.pendingApprovals ?? 0} ${status?.pendingApprovals === 1 ? "approval" : "approvals"}`,
         },
         plain(" · "),
         {
@@ -196,18 +201,31 @@ function overviewTab(data: ManageData): UiNode {
         },
       ],
     },
-    { kind: "muted", text: `Workspace: ${snap.config?.defaults.cwd ?? "—"}`, wrap: true },
+    // Segments are cut, not wrapped: the box has a fixed height.
+    { kind: "segments", parts: [muted("Workspace: "), plain(snap.config?.defaults.cwd ?? "—")] },
   ]
   return {
     type: "column",
     gap: 0,
     children: [
-      { node: { type: "box", title: "Hub", child: { type: "text", lines: hub } }, size: hub.length + 2 },
+      {
+        node: { type: "box", title: "Hub", child: padded({ type: "text", lines: hub }) },
+        // Error lines wrap inside the box; count their rows so the box fits them.
+        size:
+          hub.reduce(
+            (n, l) =>
+              n +
+              ("wrap" in l && l.wrap && "text" in l
+                ? Math.max(1, Math.ceil(l.text.length / Math.max(10, width - 6)))
+                : 1),
+            0,
+          ) + 2,
+      },
       {
         node: {
           type: "box",
           title: "Connection",
-          child: {
+          child: padded({
             type: "table",
             columns: [
               { key: "platform", label: "Platform", size: 10 },
@@ -217,15 +235,19 @@ function overviewTab(data: ManageData): UiNode {
               { key: "last", label: "Last event", size: 12, align: "right" },
             ],
             rows,
-          },
+          }),
         },
         size: rows.length + 3,
       },
       {
-        node: { type: "box", title: "Sessions", child: { type: "text", lines: sessionLines } },
+        node: { type: "box", title: "Sessions", child: padded({ type: "text", lines: sessionLines }) },
         size: sessionLines.length + 2,
       },
-      { node: hint("s start · S stop · R restart · t test connection · l hub log · u set up again") },
+      { node: { type: "spacer" } },
+      {
+        node: hint("s start · S stop · R restart · t test connection · l hub log · u set up again"),
+        size: 1,
+      },
     ],
   }
 }
@@ -524,7 +546,10 @@ function pageUi(page: ManagePage, ctx: Pick<UiContext, "renderReply">): UiNode {
 /** The whole screen for the current data; pure (tests build it for every tab). */
 export function manageViewUi(
   data: ManageData,
-  ctx: Pick<UiContext, "now" | "renderReply" | "requestRefresh"> & { page?: { data?: unknown } },
+  ctx: Pick<UiContext, "now" | "renderReply" | "requestRefresh"> & {
+    width?: number
+    page?: { data?: unknown }
+  },
 ): UiNode {
   const page = ctx.page?.data as ManagePage | undefined
   if (page) return pageUi(page, ctx)
@@ -542,7 +567,7 @@ export function manageViewUi(
             : t.label,
       body:
         t.key === "overview"
-          ? overviewTab(data)
+          ? overviewTab(data, ctx.width)
           : t.key === "threads"
             ? threadsTab(data)
             : t.key === "response"
@@ -557,7 +582,7 @@ export function manageViewUi(
   if (banner) {
     if (data.banner?.kind === "claim") ctx.requestRefresh?.(30_000)
     children.push({
-      node: { type: "box", tone: "accent", child: { type: "text", lines: [banner] } },
+      node: { type: "box", tone: "accent", child: padded({ type: "text", lines: [banner] }) },
       size: 3,
     })
   }
@@ -945,7 +970,8 @@ export function createManageView(): ViewDefinition<ManageData> {
     kind: MANAGE_VIEW,
     title: (data) => `Connector · ${platformLabel(data.snap)}`,
     titleAside: (data) => (data.snap.running ? "hub running" : "hub stopped"),
-    needsTab: false,
+    // Tab moves between the tab bar and the tab's tree; F6 reaches the input.
+    needsTab: true,
     follow: false,
     // Each tab lists its own keys in a hint line; empty labels keep the footer short.
     keys: KEYS.map((key) => ({ key, label: "" })),

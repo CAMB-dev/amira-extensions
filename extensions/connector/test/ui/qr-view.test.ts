@@ -53,7 +53,8 @@ test("a roomy screen shows the code (no id, so no focus column), the full link, 
   expect(code).toBeDefined()
   expect(code && code.type === "text" && code.id).toBeUndefined()
   const text = textOf(node)
-  expect(text).toContain(`Or open: ${URL}`)
+  expect(text).toContain("Or open this link:")
+  expect(text).toContain(URL)
   expect(text).toContain("Code: ABCD-EFGH")
   expect(text).toContain("expires in 59:12")
   expect(refresh).toEqual([1000])
@@ -65,7 +66,7 @@ test("the code is centred in the box", () => {
   const first = code?.type === "text" ? code.lines[0] : undefined
   const line = first && "parts" in first ? (first.parts[0] as { text: string }).text : ""
   const pad = line.length - line.trimStart().length
-  expect(pad).toBe(Math.floor((96 - line.trim().length) / 2))
+  expect(pad).toBe(Math.floor((98 - line.trim().length) / 2))
 })
 
 test("too small: says how large the terminal must be, and still shows the link", () => {
@@ -73,7 +74,8 @@ test("too small: says how large the terminal must be, and still shows the link",
   expect(qrText(node)).toBeUndefined()
   const text = textOf(node)
   expect(text).toMatch(/Enlarge the terminal to \d+×\d+ for the QR code, or press o to open the link/)
-  expect(text).toContain(`Or open: ${URL}`)
+  expect(text).toContain("Or open this link:")
+  expect(text).toContain(URL)
 })
 
 test("link only (a), ASCII glyph themes and inversion change the drawing", () => {
@@ -120,7 +122,7 @@ test("the view hands keys and lifecycle to the controller", () => {
   view.onEvent?.({ type: "key", key: "o" }, d, v)
   view.onClose?.(d)
   expect(seen).toEqual(["open", "o", "closed"])
-  expect(view.keys?.map((k) => k.key)).toEqual(["o", "c", "i", "a", "r"])
+  expect(view.keys?.map((k) => k.key)).toEqual(["o", "c", "v", "a", "r"])
 })
 
 test("theme: light only when settings say so; auto and unknown are dark", () => {

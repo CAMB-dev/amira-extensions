@@ -85,7 +85,8 @@ export function qrViewUi(
   ctx: Pick<UiContext, "width" | "height" | "now" | "requestRefresh" | "glyphs">,
 ): UiNode {
   const title = `Scan with ${brandName(data.brand)} to create the Amira bot`
-  const innerWidth = Math.max(10, ctx.width - 4)
+  // The box border takes one cell on each side.
+  const innerWidth = Math.max(10, ctx.width - 2)
   const innerHeight = Math.max(4, ctx.height - 2)
   if (data.phase === "waiting" || data.phase === "requesting" || data.phase === "checking")
     ctx.requestRefresh?.(1000)
@@ -117,7 +118,8 @@ export function qrViewUi(
     } else info.push({ kind: "muted", text: "QR code hidden (a shows it again).", wrap: true })
   }
   if (url) {
-    info.push({ kind: "accent", text: `Or open: ${url}`, wrap: true })
+    info.push({ kind: "muted", text: "Or open this link:" })
+    info.push({ kind: "accent", text: url, wrap: true })
     if (data.start?.userCode) info.push({ kind: "muted", text: `Code: ${data.start.userCode}` })
   }
   info.push(statusLine(data, ctx.now))
@@ -125,19 +127,68 @@ export function qrViewUi(
     info.push({ kind: data.notice.tone === "muted" ? "muted" : data.notice.tone, text: data.notice.text })
 
   const children: { node: UiNode; size?: number }[] = []
+  // Info lines are indented two cells and may wrap; count wrapped rows to centre the block.
+  const infoWidth = Math.max(10, innerWidth - 3)
+  const infoRows = info.reduce(
+    (n, l) =>
+      n + ("wrap" in l && l.wrap && "text" in l ? Math.max(1, Math.ceil(l.text.length / infoWidth)) : 1),
+    0,
+  )
+  const block = (qr ? qr.rows + 1 : 0) + infoRows + 2
+  const top = Math.max(0, Math.floor((innerHeight - block) / 2))
+  if (top) children.push({ node: { type: "spacer" }, size: top })
   if (qr) {
     const pad = " ".repeat(Math.max(0, Math.floor((innerWidth - qr.cols) / 2)))
     const lines: ViewLine[] = qr.lines.map((l) => ({
       kind: "segments",
       parts: [{ kind: "text", text: pad + l } satisfies ViewSegment],
     }))
-    const spare = innerHeight - qr.rows - info.length
-    if (spare >= 2) children.push({ node: { type: "spacer" }, size: 1 })
     // No id on the QR text: an id would add a focus marker column and break the code.
     children.push({ node: { type: "text", lines }, size: qr.rows })
-    children.push({ node: { type: "spacer" }, size: spare >= 1 ? 1 : 0 })
-  } else children.push({ node: { type: "spacer" }, size: 1 })
-  children.push({ node: { type: "text", lines: info } })
+    if (innerHeight - qr.rows - infoRows >= 1) children.push({ node: { type: "spacer" }, size: 1 })
+  }
+  // Buttons make the view selectable, so it takes keyboard focus from the input (and mouse clicks).
+  const buttons: { id: string; label: string }[] = data.start
+    ? [
+        { id: "o", label: "Open in browser" },
+        { id: "c", label: "Copy link" },
+        ...(data.phase === "waiting"
+          ? [
+              { id: "v", label: "Invert" },
+              { id: "a", label: data.linkOnly ? "Show QR" : "Link only" },
+            ]
+          : []),
+        ...(data.phase === "waiting" ||
+        data.phase === "expired" ||
+        data.phase === "denied" ||
+        data.phase === "error"
+          ? [{ id: "r", label: "New code" }]
+          : []),
+      ]
+    : []
+  const row: { node: UiNode; size?: number }[] = [{ node: { type: "spacer" }, size: 2 }]
+  for (const b of buttons) {
+    row.push({
+      node: { type: "button", id: `qr-${b.id}`, key: b.id, label: b.label },
+      size: b.label.length + 4, // "› " focus marker + [label]
+    })
+    row.push({ node: { type: "spacer" }, size: 1 })
+  }
+  children.push({
+    node: {
+      type: "row",
+      children: [
+        { node: { type: "spacer" }, size: 2 },
+        { node: { type: "text", lines: info } },
+        { node: { type: "spacer" }, size: 1 },
+      ],
+    },
+    ...(buttons.length ? { size: infoRows } : {}),
+  })
+  if (buttons.length && innerWidth >= 40) {
+    children.push({ node: { type: "spacer" }, size: 1 })
+    children.push({ node: { type: "row", children: row }, size: 1 })
+  }
   return { type: "box", title, border: "round", child: { type: "column", children } }
 }
 
@@ -146,11 +197,13 @@ export function createQrView(): ViewDefinition<QrViewData> {
     kind: QR_VIEW,
     title: (data) => `Connect ${brandName(data.brand)}`,
     hostKeys: "full",
+    // Tab moves between the buttons; F6 reaches the input.
+    needsTab: true,
     follow: false,
     keys: [
       { key: "o", label: "open in browser" },
       { key: "c", label: "copy link" },
-      { key: "i", label: "invert" },
+      { key: "v", label: "invert" },
       { key: "a", label: "link only" },
       { key: "r", label: "new code" },
     ],
@@ -159,6 +212,7 @@ export function createQrView(): ViewDefinition<QrViewData> {
     ui: (data, ctx) => qrViewUi(data, ctx),
     onEvent(event: UiEvent, data, view) {
       if (event.type === "key") data.controller?.key(String(event.key), view)
+      else if (event.type === "activate" && event.id.startsWith("qr-")) data.controller?.key(event.key, view)
     },
   }
 }

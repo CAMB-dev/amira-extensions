@@ -44,7 +44,7 @@ export const SETTINGS_FIELDS = [
   {
     key: "qrInvert",
     label: "Invert the QR code",
-    description: "For terminals where the light/dark guess is wrong (i in the QR screen)",
+    description: "For terminals where the light/dark guess is wrong (v in the QR screen)",
     type: "toggle",
     default: false,
   },
@@ -106,7 +106,12 @@ export default function connector(api: ExtensionAPI): void {
       cwd: api.cwd,
       control,
       cursor: 0,
-      ...(banner ? { banner } : {}),
+      // Without an owner, say how to get one: start the hub, then DM it a claim code (o).
+      ...(banner
+        ? { banner }
+        : snap.configured && !snap.config?.owner && !snap.running
+          ? { banner: { kind: "start" as const } }
+          : {}),
       notify: (text) => api.notify(text),
       onResetup: () => void setup(ctx),
     }

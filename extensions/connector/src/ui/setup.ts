@@ -165,7 +165,7 @@ export function scanStep(
           void copyText(c.run, url).then((ok) =>
             notice(ok ? "Copied" : "Could not reach the clipboard", ok ? "success" : "warning"),
           )
-        else if (key === "i") {
+        else if (key === "v") {
           data.invert = !data.invert
           render()
         } else if (key === "a") {
@@ -312,16 +312,17 @@ export function finishForm(
       {
         id: "cwd",
         type: "text",
-        label: "Workspace for chat sessions",
+        label: "Workspace",
         default: current?.defaults.cwd ?? c.cwd,
         required: true,
-        help: "Chat messages can never choose another directory.",
+        help: "Chat sessions run here; a chat message can never choose another directory.",
         validate: (v) => (isDirectory(v.trim()) ? undefined : "must be an existing absolute directory"),
       },
       {
         id: "groupPolicy",
         type: "select",
-        label: "Who can start sessions in groups",
+        label: "Group access",
+        help: "Who can start a session in a group chat",
         default: "allowlist-mention",
         options: GROUP_PRESETS.map((p) => ({
           value: p.preset,
@@ -332,11 +333,17 @@ export function finishForm(
       {
         id: "exposure",
         type: "select",
-        label: "What chat shows of a turn",
+        label: "Chat shows",
         default: current?.defaults.exposure ?? "summary",
         options: EXPOSURES.map((e) => ({ value: e.value, label: e.label })),
       },
-      { id: "startNow", type: "checkbox", label: "Start the hub now", default: true },
+      {
+        id: "startNow",
+        type: "checkbox",
+        label: "Start now",
+        help: "Start the chat hub in the background",
+        default: true,
+      },
     ],
     preview: (values) =>
       values.groupPolicy === "respond-all"
