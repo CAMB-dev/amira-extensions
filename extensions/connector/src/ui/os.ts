@@ -18,10 +18,32 @@ export function openUrlArgv(url: string, platform = process.platform): string[] 
   return ["xdg-open", url]
 }
 
-export async function openUrl(run: Run, url: string, signal?: AbortSignal): Promise<boolean> {
+/**
+ * Starts a program that must outlive the call, such as the browser a link opens in.
+ * Resolves to its exit code, or null if it is still running after a few seconds (a launcher
+ * that stays up is fine). Not api.runCommand: that contains the whole process tree and kills
+ * it when the command exits, which took the just-started browser down with rundll32.
+ */
+export type SpawnDetached = (argv: string[]) => Promise<number | null>
+
+export const spawnDetached: SpawnDetached = (argv) => {
+  const proc = Bun.spawn(argv, {
+    stdio: ["ignore", "ignore", "ignore"],
+    windowsHide: true,
+    // POSIX: its own session, so it is not in Amira’s process group either.
+    detached: process.platform !== "win32",
+  })
+  proc.unref()
+  return Promise.race([
+    proc.exited,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000).unref()),
+  ])
+}
+
+export async function openUrl(url: string, spawn: SpawnDetached = spawnDetached): Promise<boolean> {
   try {
-    const result = await run(openUrlArgv(url), options(signal))
-    return result.exitCode === 0
+    const code = await spawn(openUrlArgv(url))
+    return code === null || code === 0
   } catch {
     return false
   }

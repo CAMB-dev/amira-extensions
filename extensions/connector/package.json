@@ -1,7 +1,7 @@
 {
   "name": "connector",
   "license": "Apache-2.0",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Use Amira from chat platforms (Feishu/Lark first): a background hub holds the bot connection and runs one Amira session per chat thread",
   "type": "module",
   "scripts": {
