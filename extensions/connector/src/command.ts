@@ -12,6 +12,7 @@ import { hubRunning, updateConfigAnywhere } from "./hub/config-ops.ts"
 import { Hub } from "./hub/daemon.ts"
 import { type SpawnDetached, startHub, stopHub } from "./hub/launcher.ts"
 import { type IdentityProbe, processIdentity } from "./hub/lock.ts"
+import type { HubLogger } from "./hub/log.ts"
 import type { HubRequest, HubStatus } from "./hub/protocol.ts"
 import type { ClaimResult, ConnectionTestResult, HubThreadInfo, PendingPair } from "./hub/results.ts"
 import {
@@ -235,11 +236,7 @@ async function runServe(ctx: PackageCommandContext, detached: boolean, deps: Com
   const stop = () => void hub.stop("signal")
   process.on("SIGINT", stop)
   process.on("SIGTERM", stop)
-  const crash = (error: unknown) => {
-    hub.log.error("hub", "uncaught error", { error: errorMessage(error) })
-    void hub.stop("uncaught error")
-  }
-  process.on("uncaughtException", crash)
+  const removeCrashHandlers = installCrashHandlers(hub)
   try {
     await hub.start()
     if (!detached) ctx.stderr(`connector hub running (PID ${process.pid}); Ctrl+C stops it\n`)
@@ -250,7 +247,33 @@ async function runServe(ctx: PackageCommandContext, detached: boolean, deps: Com
   } finally {
     process.off("SIGINT", stop)
     process.off("SIGTERM", stop)
-    process.off("uncaughtException", crash)
+    removeCrashHandlers()
+  }
+}
+
+/**
+ * The detached hub's last resort: its stderr goes nowhere, so a crash must reach hub.log. An
+ * uncaught exception stops the hub cleanly (children aborted, hub.json updated). An unhandled
+ * rejection is logged and the hub keeps running: under Bun it would otherwise end the process
+ * at once, and it comes from one failed `void` call (a teardown step, an SDK-internal promise),
+ * not from a hub left in an unknown state.
+ */
+export function installCrashHandlers(
+  hub: { log: Pick<HubLogger, "error">; stop(reason?: string): Promise<unknown> },
+  proc: Pick<NodeJS.Process, "on" | "off"> = process,
+): () => void {
+  const crash = (error: unknown) => {
+    hub.log.error("hub", "uncaught error", { error: errorMessage(error) })
+    void hub.stop("uncaught error").catch(() => {})
+  }
+  const rejected = (reason: unknown) => {
+    hub.log.error("hub", "unhandled rejection", { error: errorMessage(reason) })
+  }
+  proc.on("uncaughtException", crash)
+  proc.on("unhandledRejection", rejected)
+  return () => {
+    proc.off("uncaughtException", crash)
+    proc.off("unhandledRejection", rejected)
   }
 }
 
@@ -595,6 +618,8 @@ export async function runConnectorCommand(
           } else {
             c.allowFrom = c.allowFrom.filter((u) => u !== user)
             c.approvers = c.approvers.filter((u) => u !== user)
+            // The gate lets the owner drive and approve on its own: deny revokes that too.
+            if (c.owner === user) delete c.owner
           }
         })
         emit(

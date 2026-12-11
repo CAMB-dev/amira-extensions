@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test"
 import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import type { PackageCommandContext } from "@amira/api"
-import connectorCommand, { type CommandDeps, runConnectorCommand } from "../../src/command.ts"
+import connectorCommand, {
+  type CommandDeps,
+  installCrashHandlers,
+  runConnectorCommand,
+} from "../../src/command.ts"
 import { Hub } from "../../src/hub/daemon.ts"
 import { paths, readConfig, readCredentialsFile, writeConfig } from "../../src/hub/store.ts"
 import type { LarkAppCheck, LarkSetupDeps, RegistrationPoll } from "../../src/ui/lark-deps.ts"
@@ -303,6 +307,53 @@ test("allow / deny / approvers edit config.json directly when the hub is down", 
   } finally {
     h.cleanup()
   }
+})
+
+test("deny revokes the owner too", async () => {
+  const h = sandbox()
+  try {
+    configure(h.home, h.cwd, (c) => {
+      c.owner = "lark:ou_owner"
+      c.allowFrom = ["lark:ou_owner", "lark:ou_bob"]
+      c.approvers = []
+    })
+    expect(await runConnectorCommand(context(h, ["deny", "lark:ou_owner"]).ctx)).toBe(0)
+    const config = readConfig(h.home)!
+    expect(config.owner).toBeUndefined()
+    expect(config.allowFrom).toEqual(["lark:ou_bob"])
+    // Denying someone else leaves the owner alone.
+    configure(h.home, h.cwd, (c) => {
+      c.owner = "lark:ou_owner"
+      c.allowFrom = ["lark:ou_owner", "lark:ou_bob"]
+    })
+    expect(await runConnectorCommand(context(h, ["deny", "lark:ou_bob"]).ctx)).toBe(0)
+    expect(readConfig(h.home)!.owner).toBe("lark:ou_owner")
+  } finally {
+    h.cleanup()
+  }
+})
+
+test("crash handlers: an uncaught exception stops the hub, an unhandled rejection is logged", () => {
+  const listeners = new Map<string, (value: unknown) => void>()
+  const proc = {
+    on: (event: string, fn: (value: unknown) => void) => listeners.set(event, fn),
+    off: (event: string) => listeners.delete(event),
+  } as unknown as Parameters<typeof installCrashHandlers>[1]
+  const logged: string[] = []
+  const stops: string[] = []
+  const hub = {
+    log: { error: (_scope: string, msg: string) => void logged.push(msg) },
+    stop: async (reason?: string) => void stops.push(reason ?? ""),
+  }
+  const remove = installCrashHandlers(hub, proc)
+  listeners.get("unhandledRejection")!(new Error("EBUSY: hub.lock"))
+  expect(logged).toEqual(["unhandled rejection"])
+  expect(stops).toEqual([])
+  listeners.get("uncaughtException")!(new Error("boom"))
+  expect(logged).toEqual(["unhandled rejection", "uncaught error"])
+  expect(stops).toEqual(["uncaught error"])
+  remove()
+  expect(listeners.size).toBe(0)
 })
 
 test("with the hub running, edits go through config.patch and pairing/claim/threads use IPC", async () => {
