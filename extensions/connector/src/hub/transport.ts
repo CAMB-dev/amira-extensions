@@ -48,6 +48,7 @@ const OPS = new Set([
   "thread.reset",
   "thread.mute",
   "thread.tail",
+  "thread.send",
   "pair.list",
   "pair.approve",
   "pair.deny",

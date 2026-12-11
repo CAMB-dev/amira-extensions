@@ -156,6 +156,13 @@ export class StubConnector implements HubConnector {
     this.calls.push(`reset ${thread}`)
     return true
   }
+  /** Set to hold thread.send until resolved (the hub's "queued" answer). */
+  sendGate?: Promise<void>
+  async sendThread(thread: ThreadRef, text: string) {
+    this.calls.push(`send ${thread} ${text}`)
+    await this.sendGate
+    return this.threadList.some((t) => t.thread === thread)
+  }
   tail(thread: ThreadRef, limit: number) {
     return thread === this.threadList[0]!.thread
       ? Array.from({ length: 5 }, (_, i) => ({ at: i, kind: "assistant" as const, text: `line ${i}` })).slice(

@@ -1,6 +1,7 @@
 /** Fakes for the UI tests: a scriptable control, a QR renderer with the real size rules, a UiControl. */
-import type { UiControl, UiNode, UiState } from "@amira/api"
+import type { UiControl, UiNode, UiState, ViewInput } from "@amira/api"
 import type { HubStatus } from "../../src/hub/protocol.ts"
+import type { HubTailEntry } from "../../src/hub/results.ts"
 import { freshConfig } from "../../src/hub/store.ts"
 import type { ConnectorConfig } from "../../src/store/schema.ts"
 import type { ConnectorControlApi, LogEntry, Snapshot } from "../../src/ui/control.ts"
@@ -131,8 +132,32 @@ export class FakeControl implements ConnectorControlApi {
   async mute(thread: string, muted: boolean) {
     this.calls.push(`mute ${thread} ${muted}`)
   }
+  tailEntries: HubTailEntry[] = [{ at: 1, kind: "assistant", text: "done" }]
+  sendError?: Error
   async tail() {
-    return [{ at: 1, kind: "assistant" as const, text: "done" }]
+    return this.tailEntries
+  }
+  /** The hub answers "queued": the text reaches the tail only when the test adds it. */
+  sendQueued = false
+  async send(thread: string, text: string) {
+    this.calls.push(`send ${thread} ${text}`)
+    if (this.sendError) throw this.sendError
+    if (this.sendQueued) return { queued: true }
+    this.tailEntries = [...this.tailEntries, { at: 2, kind: "user", text: `Local terminal: ${text}` }]
+    return { queued: false }
+  }
+  /** Holds tail() answers until the returned function is called. */
+  holdTail(): () => void {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const entries = () => this.tailEntries
+    this.tail = async () => {
+      await held
+      return entries()
+    }
+    return release
   }
   async test() {
     return { ok: true, bot: { name: "Amira" } }
@@ -155,13 +180,24 @@ export class FakeView implements UiControl {
   confirms: string[] = []
   answers: { prompt?: string; confirm?: boolean } = {}
   state: Partial<UiState> = {}
+  /** The claim per page depth, like the host: pushing starts unclaimed, popping restores. */
+  inputs: (ViewInput | undefined)[] = [undefined]
+  get input(): ViewInput | undefined {
+    return this.inputs.at(-1)
+  }
+  setInput(input: ViewInput | undefined) {
+    this.inputs[this.inputs.length - 1] = input
+  }
   close() {
     this.closed = true
   }
   pushPage(page: { title?: string; data?: unknown }) {
     this.pages.push(page)
+    this.inputs.push(undefined)
   }
-  popPage() {}
+  popPage() {
+    if (this.inputs.length > 1) this.inputs.pop()
+  }
   requestRender() {
     this.renders++
   }

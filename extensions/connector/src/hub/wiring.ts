@@ -86,6 +86,11 @@ export function adaptConnector(
     resetThread: op("reset"),
     muteThread: (t, muted) => c.mute(t, muted),
     tail: (t, limit) => (known(t) ? c.tail(t, limit) : undefined),
+    sendThread: async (t, text) => {
+      if (!known(t)) return false
+      await c.router.send(t, text)
+      return true
+    },
     createClaim: () => c.gate.createClaim(),
     restoreClaim: (hash, expiresAt) => c.gate.restoreClaim(hash, expiresAt),
     close: () => c.close(),

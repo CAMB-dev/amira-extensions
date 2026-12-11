@@ -111,6 +111,13 @@ describe("hub + real wiring + fake amira child", () => {
       thread: dm.thread,
     })
     expect(tail.entries.map((e) => e.kind)).toContain("assistant")
+
+    // Text from the TUI's thread page goes to the same session; only the reply reaches the chat.
+    await hubCall(r.home, { op: "thread.send", thread: dm.thread, text: "from the terminal" })
+    await eventually(() => r.finishes().length === 2, "local reply", 20_000)
+    expect(r.finishes()[1]!.view.text).toStartWith('Echo: <local-message from="owner"')
+    expect(readFakeLog(r.logFile).filter((x) => x.kind === "start")).toHaveLength(1)
+
     await hubCall(r.home, { op: "thread.release", thread: dm.thread })
     await eventually(() => readFakeLog(r.logFile).some((x) => x.kind === "exit"), "child released", 10_000)
     const err = await hubCall(r.home, { op: "thread.stop", thread: "fake:ws:nope:dm" }).then(
@@ -121,7 +128,7 @@ describe("hub + real wiring + fake amira child", () => {
 
     // The next message resumes the released session.
     await r.fake.inject(r.fake.dm(OWNER, "again"))
-    await eventually(() => r.finishes().length === 2, "second reply", 20_000)
+    await eventually(() => r.finishes().length === 3, "second reply", 20_000)
     const starts = readFakeLog(r.logFile).filter((x) => x.kind === "start")
     expect(starts[1]!.argv).toEqual(["--rpc", "-C", r.cwd, "--resume", info.sessionId!])
 

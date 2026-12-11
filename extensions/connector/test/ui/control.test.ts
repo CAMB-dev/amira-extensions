@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { readConfig } from "../../src/hub/store.ts"
+import { endpointFor, HubError, newToken, readConfig, writeHubInfo } from "../../src/hub/store.ts"
+import { listenHub } from "../../src/hub/transport.ts"
 import { ConnectorControl } from "../../src/ui/control.ts"
 import { configure, sandbox } from "../hub/helpers.ts"
 
@@ -27,6 +28,39 @@ test("with the hub stopped, an expired pairing request cannot be approved or den
     expect((await control.approvePair("222222", false)).user).toBe("lark:ou_new")
     expect(readConfig(h.home)!.allowFrom).toContain("lark:ou_new")
   } finally {
+    h.cleanup()
+  }
+})
+
+test("sending to a hub that predates thread.send says to restart it", async () => {
+  const h = sandbox()
+  const token = newToken()
+  const endpoint = endpointFor(h.home)
+  // What a 0.1.1 hub answers for an op it does not know.
+  const server = await listenHub(endpoint, token, async () => {
+    throw new HubError("Send one known operation per connection", 2, "invalid")
+  })
+  try {
+    configure(h.home, h.cwd)
+    writeHubInfo(h.home, {
+      pid: process.pid,
+      identity: null,
+      endpoint,
+      token,
+      version: "0.1.1",
+      status: "running",
+      startedAt: Date.now(),
+    })
+    const control = new ConnectorControl({
+      home: h.home,
+      cwd: h.cwd,
+      run: async () => {
+        throw new Error("no commands in this test")
+      },
+    })
+    await expect(control.send("lark:a:b:dm", "hi")).rejects.toThrow("restart it (Overview, r)")
+  } finally {
+    await server.close()
     h.cleanup()
   }
 })
