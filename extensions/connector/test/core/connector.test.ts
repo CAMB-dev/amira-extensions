@@ -6,7 +6,7 @@ import { chatOf } from "../../src/core/thread-ref.ts"
 import type { Card, StreamView } from "../../src/core/types.ts"
 import { MemoryChatLog } from "../../src/store/chat-log.ts"
 import { memoryConfigSource } from "../../src/store/config.ts"
-import type { ConnectorConfig } from "../../src/store/schema.ts"
+import { type ConnectorConfig, POLICY_PRESETS } from "../../src/store/schema.ts"
 import { ThreadStore } from "../../src/store/threads.ts"
 import { FakeBackend, type FakeSession } from "../helpers/fake-backend.ts"
 import { FakeClock, flush } from "../helpers/fake-clock.ts"
@@ -276,6 +276,30 @@ describe("chat commands", () => {
     await flush()
     await s.fake.inject(s.fake.group("proj", BOB, "stop", { root: root.msg.id }))
     expect(s.session(root.thread).calls.map((c) => c.op)).toEqual(["prompt"])
+  })
+})
+
+describe("chat commands in a group open to everyone", () => {
+  test("someone not on the allowlist cannot stop, reset or inspect a session", async () => {
+    const s = await setup({
+      config: (c) => {
+        c.defaults.group = POLICY_PRESETS["mention-only"]
+      },
+    })
+    const root = s.fake.group("proj", ALICE, "go", { mention: true })
+    await s.fake.inject(root)
+    await flush()
+    const before = s.texts().length
+    for (const text of ["new", "stop", "status"])
+      await s.fake.inject(s.fake.group("proj", BOB, text, { root: root.msg.id, mention: true }))
+    await flush()
+    expect(s.backend.released).not.toContain(root.thread)
+    expect(s.threads.get(root.thread)?.sessionId).toBe(s.session(root.thread).sessionId)
+    expect(s.texts().slice(before).join(" ")).not.toContain("Working directory")
+    // They reach the session as ordinary messages instead.
+    const calls = s.session(root.thread).calls
+    expect(calls.some((c) => c.op === "abort")).toBe(false)
+    expect(calls.length).toBeGreaterThan(1)
   })
 })
 

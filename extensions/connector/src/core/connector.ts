@@ -197,7 +197,9 @@ export function createConnector(deps: ConnectorDeps): Connector {
       return
     }
 
-    switch (command?.name) {
+    // Chat commands act only for allowlisted people (spec 15.2). In a group open to everyone,
+    // anyone else's "stop" or "new" is an ordinary message: it must not end someone's session.
+    switch (allowed ? command?.name : undefined) {
       case "help":
         await reply(e, HELP_TEXT)
         return
