@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs"
 import type { RunCommandOptions, RunCommandResult } from "@amira/api"
+import { PAIR_TTL_MS } from "../core/gate.ts"
 import type { ThreadRef } from "../core/types.ts"
 import { HubCallError, hubCall } from "../hub/client.ts"
 import { hubRunning, updateConfigAnywhere } from "../hub/config-ops.ts"
@@ -151,7 +152,7 @@ export class ConnectorControl implements ConnectorControlApi {
         lastActiveAt: t.lastActiveAt,
         ...(t.muted ? { muted: true } : {}),
       }))
-      const cutoff = Date.now() - 60 * 60_000
+      const cutoff = Date.now() - PAIR_TTL_MS
       pending = (config?.pending ?? []).filter((p) => p.at >= cutoff)
     }
     return {
@@ -200,8 +201,7 @@ export class ConnectorControl implements ConnectorControlApi {
   async approvePair(code: string, approver: boolean) {
     if (await hubRunning(this.home))
       return hubCall<{ user: string; name?: string }>(this.home, { op: "pair.approve", code, approver })
-    const entry = readConfig(this.home)?.pending.find((p) => p.code === code)
-    if (!entry) throw new Error(`No pending pairing request with code ${code}`)
+    const entry = this.livePair(code)
     await this.updateConfig((c) => {
       c.pending = c.pending.filter((p) => p.code !== code)
       if (!c.allowFrom.includes(entry.user)) c.allowFrom.push(entry.user)
@@ -212,11 +212,17 @@ export class ConnectorControl implements ConnectorControlApi {
   async denyPair(code: string) {
     if (await hubRunning(this.home))
       return hubCall<{ user: string; name?: string }>(this.home, { op: "pair.deny", code })
-    const entry = readConfig(this.home)?.pending.find((p) => p.code === code)
-    if (!entry) throw new Error(`No pending pairing request with code ${code}`)
+    const entry = this.livePair(code)
     await this.updateConfig((c) => {
       c.pending = c.pending.filter((p) => p.code !== code)
     })
+    return entry
+  }
+  /** An unexpired pairing request from config.json (the hub applies the same 1-hour limit). */
+  private livePair(code: string) {
+    const cutoff = Date.now() - PAIR_TTL_MS
+    const entry = readConfig(this.home)?.pending.find((p) => p.code === code && p.at >= cutoff)
+    if (!entry) throw new Error(`No pending pairing request with code ${code}`)
     return entry
   }
   createClaim(): Promise<ClaimResult> {
