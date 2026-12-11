@@ -5,8 +5,8 @@
  */
 import type { CommandCandidate, CommandContext, ExtensionAPI } from "@amira/api"
 import { formatStatus } from "./command.ts"
+import { watchHubFromEnv } from "./hub/child-watchdog.ts"
 import { secureDir } from "./hub/store.ts"
-import { watchHubFromEnv } from "./sessions/hub-watchdog.ts"
 import { ConnectorControl } from "./ui/control.ts"
 import { type LarkSetupDeps, loadLarkSetupDeps } from "./ui/lark-deps.ts"
 import {

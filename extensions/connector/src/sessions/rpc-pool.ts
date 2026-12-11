@@ -2,6 +2,7 @@ import type { Clock } from "../core/clock.ts"
 import { realClock } from "../core/clock.ts"
 import { errorMessage, type Logger, nullLogger } from "../core/log.ts"
 import type { ThreadRef } from "../core/types.ts"
+import { HUB_PID_ENV } from "../hub/child-watchdog.ts"
 import {
   type AcquireOptions,
   type ChatSession,
@@ -9,7 +10,6 @@ import {
   SessionError,
   type SessionEvent,
 } from "./backend.ts"
-import { HUB_PID_ENV } from "./hub-watchdog.ts"
 import { type JsonObject, object, type PipeFactory, RpcClient, type RpcExit } from "./rpc-client.ts"
 
 type Value<T> = T | (() => T)
