@@ -155,7 +155,7 @@ export function scanStep(
       key(key) {
         const url = data.start?.url
         if (key === "o" && url)
-          void openUrl(c.run, url).then((ok) =>
+          void openUrl(url).then((ok) =>
             notice(
               ok ? "Opened in the browser" : "Could not open a browser; copy the link instead",
               ok ? "success" : "warning",
