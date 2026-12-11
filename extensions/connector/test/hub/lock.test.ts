@@ -94,3 +94,44 @@ test("release leaves a lock that another hub took over in place", async () => {
     h.cleanup()
   }
 })
+
+test("two starts that probed the same stale holder: the second does not remove the first's new lock", async () => {
+  const h = sandbox()
+  try {
+    ensureDir(h.home)
+    writeFileSync(paths(h.home).lock, JSON.stringify({ pid: 999_999, identity: "x", startedAt: 1 }))
+    let a: Awaited<ReturnType<typeof acquireLock>> | undefined
+    // B is slow to probe the stale holder; A probes, takes over and creates its lock meanwhile.
+    const b = await acquireLock(h.home, { pid: 22, identity: "id-22", startedAt: 3 }, async () => {
+      a = await acquireLock(h.home, { pid: 11, identity: "id-11", startedAt: 2 }, async () => ({
+        kind: "dead",
+      }))
+      return { kind: "dead" }
+    })
+    expect(a?.ok).toBe(true)
+    expect(b.ok).toBe(false)
+    if (!b.ok) expect(b.holder?.pid).toBe(11)
+    expect(JSON.parse(readFileSync(paths(h.home).lock, "utf8")).pid).toBe(11)
+    expect(existsSync(`${paths(h.home).lock}.takeover`)).toBe(false)
+  } finally {
+    h.cleanup()
+  }
+})
+
+test("a takeover marker left by a dead process does not block a takeover for long", async () => {
+  const h = sandbox()
+  try {
+    ensureDir(h.home)
+    writeFileSync(paths(h.home).lock, JSON.stringify({ pid: 999_999, identity: "x", startedAt: 1 }))
+    const marker = `${paths(h.home).lock}.takeover`
+    writeFileSync(marker, JSON.stringify({ pid: 999_998, identity: "y", startedAt: 1 }))
+    const dead: IdentityProbe = async () => ({ kind: "dead" })
+    expect((await acquireLock(h.home, { pid: 5, identity: "id-5", startedAt: 9 }, dead)).ok).toBe(false)
+    const old = new Date(Date.now() - 60_000)
+    utimesSync(marker, old, old)
+    expect((await acquireLock(h.home, { pid: 5, identity: "id-5", startedAt: 9 }, dead)).ok).toBe(true)
+    expect(existsSync(marker)).toBe(false)
+  } finally {
+    h.cleanup()
+  }
+})

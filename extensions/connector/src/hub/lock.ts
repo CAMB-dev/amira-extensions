@@ -81,10 +81,37 @@ function tryCreate(file: string, info: LockInfo): boolean {
   return true
 }
 
+/** A takeover marker older than this was left by a process that died mid-takeover. */
+const TAKEOVER_STALE_MS = 30_000
+
+function sameHolder(a: LockInfo | undefined, b: LockInfo | undefined): boolean {
+  return Boolean(a && b && a.pid === b.pid && a.startedAt === b.startedAt)
+}
+
+/** Creates `<lock>.takeover` (removing one left by a dead process); false when another holds it. */
+function takeTakeover(file: string, self: LockInfo, now: () => number): boolean {
+  if (tryCreate(file, self)) return true
+  let age = 0
+  try {
+    age = now() - statSync(file).mtimeMs
+  } catch {
+    return tryCreate(file, self)
+  }
+  if (age < TAKEOVER_STALE_MS) return false
+  try {
+    unlinkSync(file)
+  } catch {}
+  return tryCreate(file, self)
+}
+
 /**
  * Takes the lock, or reports the live holder. A lock whose process is dead or whose identity
- * differs is stale: removed, then one more attempt. An unreadable lock younger than 5 s is being
- * written by a starting hub and counts as held.
+ * differs is stale and is replaced. An unreadable lock younger than 5 s is being written by a
+ * starting hub and counts as held.
+ *
+ * The replacement runs under `<lock>.takeover` and re-reads the lock first: two starts that both
+ * probed the same stale holder must not both unlink, or the second removes the lock the first
+ * just created (and on POSIX its socket too, see listenHub) and two hubs run.
  */
 export async function acquireLock(
   home: string,
@@ -94,36 +121,47 @@ export async function acquireLock(
 ): Promise<LockResult> {
   ensureDir(home)
   const file = paths(home).lock
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (tryCreate(file, self)) {
-      return {
-        ok: true,
-        release() {
-          const current = readLock(file)
-          if (current && current.pid === self.pid && current.startedAt === self.startedAt && existsSync(file))
-            unlinkSync(file)
-        },
-      }
-    }
-    const holder = readLock(file)
-    if (!holder) {
-      let age = Number.POSITIVE_INFINITY
-      try {
-        age = now() - statSync(file).mtimeMs
-      } catch {}
-      if (age < 5000) return { ok: false, holder: undefined }
-    } else {
-      const identity = await probe(holder.pid)
-      const alive =
-        identity.kind === "unknown" ||
-        (identity.kind === "alive" && (holder.identity === null || identity.identity === holder.identity))
-      if (alive) return { ok: false, holder }
-    }
+  const acquired = (): LockResult => ({
+    ok: true,
+    release() {
+      const current = readLock(file)
+      if (current && current.pid === self.pid && current.startedAt === self.startedAt && existsSync(file))
+        unlinkSync(file)
+    },
+  })
+  if (tryCreate(file, self)) return acquired()
+  const holder = readLock(file)
+  if (!holder) {
+    let age = Number.POSITIVE_INFINITY
     try {
-      unlinkSync(file)
+      age = now() - statSync(file).mtimeMs
+    } catch {}
+    if (age < 5000) return { ok: false, holder: undefined }
+  } else {
+    const identity = await probe(holder.pid)
+    const alive =
+      identity.kind === "unknown" ||
+      (identity.kind === "alive" && (holder.identity === null || identity.identity === holder.identity))
+    if (alive) return { ok: false, holder }
+  }
+  const takeover = `${file}.takeover`
+  if (!takeTakeover(takeover, self, now)) return { ok: false, holder: readLock(file) ?? holder }
+  try {
+    if (existsSync(file)) {
+      const current = readLock(file)
+      // Replaced since we looked (another start won the takeover, or a starting hub finished
+      // writing an unreadable lock): that lock is not ours to remove.
+      if (holder ? !sameHolder(current, holder) : current !== undefined) return { ok: false, holder: current }
+      try {
+        unlinkSync(file)
+      } catch {}
+    }
+    return tryCreate(file, self) ? acquired() : { ok: false, holder: readLock(file) }
+  } finally {
+    try {
+      unlinkSync(takeover)
     } catch {}
   }
-  return { ok: false, holder: readLock(file) }
 }
 
 /** Whether a lock is held by a live process (for status / stop). */
