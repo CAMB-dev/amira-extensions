@@ -1,0 +1,31 @@
+{
+  "_source": "Constructed from the card.action.trigger callback docs (open.feishu.cn/document/uAjLw4CM/ukzMukzMukzM/feishu-cards/card-callback-communication) and the spike's fake gateway; replace with a live payload after spec 17.4 item 2.",
+  "schema": "2.0",
+  "header": {
+    "event_id": "ev_card_2",
+    "event_type": "card.action.trigger",
+    "create_time": "1765440005000000",
+    "token": "",
+    "app_id": "cli_0123456789abcdef",
+    "tenant_key": "tenant_x"
+  },
+  "event": {
+    "operator": {
+      "tenant_key": "tenant_x",
+      "open_id": "ou_alice",
+      "union_id": "on_alice",
+      "user_id": null
+    },
+    "token": "c-update-token",
+    "action": {
+      "tag": "button",
+      "value": "{\"a\":\"deny\",\"v\":\"a7k2m9qd\"}"
+    },
+    "host": "im_message",
+    "delivery_type": null,
+    "context": {
+      "open_message_id": "om_card_1",
+      "open_chat_id": "oc_group"
+    }
+  }
+}
