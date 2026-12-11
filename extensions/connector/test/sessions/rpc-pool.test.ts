@@ -2,7 +2,8 @@ import { afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 
 import path from "node:path"
 import type { SessionEvent } from "../../src/sessions/backend.ts"
 import { SessionError } from "../../src/sessions/backend.ts"
-import { childArgv, RpcPool } from "../../src/sessions/rpc-pool.ts"
+import { HUB_PID_ENV, watchHub } from "../../src/sessions/hub-watchdog.ts"
+import { childArgv, childEnv, RpcPool } from "../../src/sessions/rpc-pool.ts"
 import { eventually, FAKE_AMIRA_ARGV, readFakeLog, warmUp } from "../helpers/fake-amira.ts"
 import { FakeClock } from "../helpers/fake-clock.ts"
 import { sandbox } from "../helpers/fixtures.ts"
@@ -55,6 +56,44 @@ describe("child command line", () => {
       "-m",
       "openai/x",
     ])
+  })
+
+  test("the child env drops the bot credentials and names the hub", () => {
+    const env = childEnv(
+      {
+        PATH: "/bin",
+        AMIRA_CONNECTOR_LARK_APP_ID: "cli_x",
+        AMIRA_CONNECTOR_LARK_APP_SECRET: "s3cret",
+        AMIRA_CONNECTOR_DEBUG: "1",
+      },
+      "fake:ws:t:dm",
+      4242,
+    )
+    expect(env).toEqual({
+      PATH: "/bin",
+      AMIRA_CONNECTOR_DEBUG: "1",
+      AMIRA_CONNECTOR_CHILD: "1",
+      AMIRA_CONNECTOR_THREAD: "fake:ws:t:dm",
+      [HUB_PID_ENV]: "4242",
+    })
+  })
+})
+
+describe("hub watchdog", () => {
+  test("calls onGone once when the hub PID has gone", async () => {
+    let alive = true
+    let gone = 0
+    const stop = watchHub({ pid: 4242, intervalMs: 5, isAlive: () => alive, onGone: () => gone++ })
+    try {
+      await Bun.sleep(30)
+      expect(gone).toBe(0)
+      alive = false
+      await eventually(() => gone === 1, "onGone", 1000)
+      await Bun.sleep(30)
+      expect(gone).toBe(1)
+    } finally {
+      stop()
+    }
   })
 })
 

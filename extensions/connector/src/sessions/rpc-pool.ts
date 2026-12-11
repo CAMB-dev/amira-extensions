@@ -9,6 +9,7 @@ import {
   SessionError,
   type SessionEvent,
 } from "./backend.ts"
+import { HUB_PID_ENV } from "./hub-watchdog.ts"
 import { type JsonObject, object, type PipeFactory, RpcClient, type RpcExit } from "./rpc-client.ts"
 
 type Value<T> = T | (() => T)
@@ -30,6 +31,23 @@ export interface RpcPoolOptions {
   startupTimeoutMs?: number
   /** How often idle children are looked for; 0 = never on a timer (call reap()). Default 30 s. */
   reapIntervalMs?: number
+}
+
+/**
+ * The environment of a thread's child: the hub's, without the bot credentials (the agent's tools
+ * must not be able to print the App Secret), plus the hub's PID so the child ends with the hub.
+ */
+export function childEnv(
+  base: Record<string, string | undefined>,
+  thread: ThreadRef,
+  hubPid: number = process.pid,
+): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {}
+  for (const [key, value] of Object.entries(base)) if (!/^AMIRA_CONNECTOR_LARK_/i.test(key)) env[key] = value
+  env.AMIRA_CONNECTOR_CHILD = "1"
+  env.AMIRA_CONNECTOR_THREAD = thread
+  env[HUB_PID_ENV] = String(hubPid)
+  return env
 }
 
 /** The argv of a thread's child. Never passes --permission-mode: chat sessions use the user's settings. */
@@ -391,12 +409,7 @@ export class RpcPool implements SessionBackend {
       if (this.waiting.length) this.drain()
     }
     const argv = childArgv(this.opts.amiraArgv, cwd, resume, read(this.opts.model ?? undefined))
-    const env = {
-      ...process.env,
-      ...this.opts.env,
-      AMIRA_CONNECTOR_CHILD: "1",
-      AMIRA_CONNECTOR_THREAD: thread,
-    }
+    const env = childEnv({ ...process.env, ...this.opts.env }, thread)
     await session.start(argv, cwd, env, this.opts.startupTimeoutMs ?? 45_000)
     return session
   }

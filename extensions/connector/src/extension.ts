@@ -6,6 +6,7 @@
 import type { CommandCandidate, CommandContext, ExtensionAPI } from "@amira/api"
 import { formatStatus } from "./command.ts"
 import { secureDir } from "./hub/store.ts"
+import { watchHubFromEnv } from "./sessions/hub-watchdog.ts"
 import { ConnectorControl } from "./ui/control.ts"
 import { type LarkSetupDeps, loadLarkSetupDeps } from "./ui/lark-deps.ts"
 import {
@@ -73,7 +74,11 @@ export default function connector(api: ExtensionAPI): void {
 }
 
 export function connectorExtension(api: ExtensionAPI, overrides: ConnectorExtensionOverrides = {}): void {
-  if (process.env.AMIRA_CONNECTOR_CHILD) return // a chat session run by the hub
+  if (process.env.AMIRA_CONNECTOR_CHILD) {
+    // A chat session run by the hub: nothing to show, but end with the hub.
+    watchHubFromEnv()
+    return
+  }
   if (api.frontend !== "tui") return // print / rpc / server: nothing to show
   const lark = overrides.lark ?? loadLarkSetupDeps
 
