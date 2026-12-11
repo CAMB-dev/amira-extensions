@@ -19,7 +19,7 @@ export interface HubThreadInfo {
 
 export interface HubTailEntry {
   at: number
-  kind: "user" | "assistant" | "tool" | "approval" | "notice"
+  kind: "user" | "assistant" | "tool" | "approval" | "notice" | "error"
   text: string
   /** For kind "tool": the tool name; args/output stay out of chat-facing places but may show here. */
   tool?: string

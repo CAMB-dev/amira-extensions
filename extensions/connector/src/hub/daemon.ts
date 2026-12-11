@@ -61,13 +61,19 @@ export interface HubConnectorDeps {
   /** Events for TUI watchers: thread state, pair requests, approvals. */
   emit(event: HubEventDraft): void
   claims: ClaimHook
+  /** Exact secret values the core must mask in everything it sends (the App Secret). */
+  secrets: () => readonly string[]
 }
 
 /** The hub's view of the core connector (A's createConnector, adapted in wiring.ts). */
 export interface HubConnector {
   onInbound: InboundHandler
   updateConfig?(config: ConnectorConfig): void
-  status?(): { sessions?: Partial<HubStatus["sessions"]>; pendingApprovals?: number }
+  status?(): {
+    sessions?: Partial<HubStatus["sessions"]>
+    pendingApprovals?: number
+    collect?: HubStatus["platforms"][number]["collect"]
+  }
   threads?(): HubThreadInfo[]
   stopThread?(thread: ThreadRef): Promise<boolean | undefined> | boolean | undefined
   releaseThread?(thread: ThreadRef): Promise<boolean | undefined> | boolean | undefined
@@ -278,6 +284,7 @@ export class Hub {
         startedAt: this.startedAt,
         emit: (event) => this.emit(event),
         claims: { tryClaim: (text, user, thread) => this.tryClaim(text, user, thread) },
+        secrets: () => (this.credentials?.appSecret ? [this.credentials.appSecret] : []),
       })
       this.connector = connector
       if (this.claimInfo && this.claimInfo.expiresAt > this.now()) {
@@ -466,11 +473,13 @@ export class Hub {
         this.state === "auth_failed" ? "auth_failed" : this.state === "stopping" ? "stopped" : "connecting",
       since: this.startedAt,
     }
-    const collect: HubStatus["platforms"][number]["collect"] = !lark?.collectGroupMessages
-      ? "mentions"
-      : this.collectSeenAll
-        ? "all"
-        : "unknown"
+    const collect: HubStatus["platforms"][number]["collect"] = connectorStatus.collect
+      ? connectorStatus.collect
+      : !lark?.collectGroupMessages
+        ? "mentions"
+        : this.collectSeenAll
+          ? "all"
+          : "unknown"
     const bot = this.adapter && this.state === "running" ? this.adapter.botIdentity : undefined
     return {
       version: this.options.version,

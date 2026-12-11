@@ -16,6 +16,10 @@ const LARK_ADAPTER = "../adapters/lark/index.ts"
 const LARK_AUTH = "../adapters/lark/auth.ts"
 const RPC_POOL = "../sessions/rpc-pool.ts"
 const CONNECTOR = "../core/connector.ts"
+const STORE_CONFIG = "../store/config.ts"
+const STORE_THREADS = "../store/threads.ts"
+const STORE_CHAT_LOG = "../store/chat-log.ts"
+const STORE_PATHS = "../store/paths.ts"
 
 // biome-ignore lint/suspicious/noExplicitAny: modules of other builders, adapted structurally.
 type Any = any
@@ -71,37 +75,47 @@ export function toThreadInfo(t: Any): HubThreadInfo {
   }
 }
 
-/** Adapts A's createConnector result ({onInbound, router, approvals, gate?, status(), close()}). */
-export function adaptConnector(c: Any, holder: ReturnType<typeof configHolder>): HubConnector {
+/**
+ * Adapts A's Connector (core/connector.ts): {onInbound, router, gate, status(), threads(),
+ * tail(), mute(), close()}. `source` is A's FileConfigSource, reloaded when the hub changes the file.
+ */
+export function adaptConnector(c: Any, holder: ReturnType<typeof configHolder>, source?: Any): HubConnector {
   const router = c.router ?? {}
   const gate = c.gate
-  const call = async (fn: Any, thread: ThreadRef) => {
-    if (typeof fn !== "function") return undefined
-    const result = await fn(thread)
-    return result === false ? false : undefined
-  }
+  const known = (thread: ThreadRef) =>
+    typeof c.threads !== "function" || c.threads().some((t: Any) => t.thread === thread)
+  const op = (name: "stop" | "release" | "reset") =>
+    typeof router[name] === "function"
+      ? async (thread: ThreadRef) => {
+          if (!known(thread)) return false
+          await router[name](thread)
+          return true
+        }
+      : undefined
   return {
     onInbound: (event) => c.onInbound(event),
     updateConfig: (config) => {
       holder.set(config)
-      c.updateConfig?.(config)
+      try {
+        source?.reload?.()
+      } catch {}
     },
     status: () => {
       const s = c.status?.() ?? {}
       return {
-        sessions: s.sessions,
-        pendingApprovals: s.pendingApprovals ?? c.approvals?.pending?.()?.length,
+        ...(s.sessions ? { sessions: s.sessions } : {}),
+        ...(typeof s.pendingApprovals === "number" ? { pendingApprovals: s.pendingApprovals } : {}),
+        ...(s.collect ? { collect: s.collect } : {}),
       }
     },
-    threads: typeof router.list === "function" ? () => router.list().map(toThreadInfo) : undefined,
-    stopThread: router.stop ? (t) => call(router.stop.bind(router), t) : undefined,
-    releaseThread: router.release ? (t) => call(router.release.bind(router), t) : undefined,
-    resetThread: router.reset ? (t) => call(router.reset.bind(router), t) : undefined,
-    muteThread: router.mute ? (t, muted) => router.mute(t, muted) : undefined,
-    tail: c.tail
-      ? (t, limit) => c.tail(t, limit) as HubTailEntry[] | undefined
-      : router.tail
-        ? (t, limit) => router.tail(t, limit)
+    threads: typeof c.threads === "function" ? () => c.threads().map(toThreadInfo) : undefined,
+    stopThread: op("stop"),
+    releaseThread: op("release"),
+    resetThread: op("reset"),
+    muteThread: typeof c.mute === "function" ? (t, muted) => c.mute(t, muted) : undefined,
+    tail:
+      typeof c.tail === "function"
+        ? (t, limit) => (known(t) ? (c.tail(t, limit) as HubTailEntry[]) : undefined)
         : undefined,
     createClaim: gate?.createClaim ? () => gate.createClaim() : undefined,
     restoreClaim: gate?.restoreClaim ? (hash, expiresAt) => gate.restoreClaim(hash, expiresAt) : undefined,
@@ -145,19 +159,34 @@ export function defaultHubFactories(
     async createConnector(deps: HubConnectorDeps): Promise<HubConnector> {
       holder ??= configHolder(deps.config)
       holder.set(deps.config)
-      const { createConnector } = await load(CONNECTOR)
-      const connector = await createConnector({
+      const [
+        { createConnector },
+        { FileConfigSource },
+        { ThreadStore },
+        { FileChatLog },
+        { connectorPaths },
+      ] = await Promise.all([
+        load(CONNECTOR),
+        load(STORE_CONFIG),
+        load(STORE_THREADS),
+        load(STORE_CHAT_LOG),
+        load(STORE_PATHS),
+      ])
+      const source = new FileConfigSource(deps.home, deps.config)
+      const connector = createConnector({
         adapter: deps.adapter,
         backend: deps.backend,
-        config: holder,
-        home: deps.home,
-        startedAt: deps.startedAt,
-        clock: { now: deps.now },
+        config: source,
+        store: {
+          threads: new ThreadStore(connectorPaths(deps.home).threads),
+          chatLog: new FileChatLog(deps.home),
+        },
         log: scopedLogger(deps.log, "core"),
-        emit: deps.emit,
-        claims: deps.claims,
+        startedAt: deps.startedAt,
+        secrets: deps.secrets,
+        onEvent: deps.emit,
       })
-      return adaptConnector(connector, holder)
+      return adaptConnector(connector, holder, source)
     },
     async testConnection(credentials: LarkCredentials, signal: AbortSignal): Promise<ConnectionTestResult> {
       const { checkLarkApp } = await load(LARK_AUTH)

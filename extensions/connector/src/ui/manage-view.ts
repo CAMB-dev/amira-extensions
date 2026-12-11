@@ -537,6 +537,7 @@ function pageUi(page: ManagePage, ctx: Pick<UiContext, "renderReply">): UiNode {
         ],
       })
     else if (e.kind === "approval") lines.push({ kind: "warning", text: e.text, wrap: true })
+    else if (e.kind === "error") lines.push({ kind: "error", text: e.text, wrap: true })
     else lines.push({ kind: "muted", text: e.text, wrap: true })
   }
   if (!lines.length) lines.push({ kind: "muted", text: "Nothing recorded for this thread yet." })
