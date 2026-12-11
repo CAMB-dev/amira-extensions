@@ -128,6 +128,8 @@ export function adaptConnector(c: Any, holder: ReturnType<typeof configHolder>, 
 export interface WiringContext {
   amiraArgv: string[]
   env?: Record<string, string | undefined>
+  /** Extra RpcPool options (tests: env for a fake child, reapIntervalMs). */
+  pool?: Record<string, unknown>
 }
 
 export function defaultHubFactories(
@@ -154,6 +156,7 @@ export function defaultHubFactories(
         idleMinutes: () => h.current().sessions.idleMinutes,
         model: () => h.current().sessions.model,
         log: scopedLogger(log, "sessions"),
+        ...ctx.pool,
       })
     },
     async createConnector(deps: HubConnectorDeps): Promise<HubConnector> {
