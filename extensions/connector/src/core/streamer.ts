@@ -139,6 +139,10 @@ export class Streamer {
   private inFlight = false
   private dirty = false
   private timer: unknown
+  /** Fires the time-based roll-over of a native stream even when no event arrives. */
+  private rollTimer: unknown
+  /** Characters of the current message's reply the platform has accepted. */
+  private shown = 0
   private lastSentAt = 0
   private backoffUntil = 0
   private finished = false
@@ -222,12 +226,40 @@ export class Streamer {
         this.opts.post,
       )
       this.messages.push(this.handle.msg)
+      this.armRollTimer()
     } else if (this.actualMode === "edit") {
       this.editMsg = await this.opts.adapter.post(this.opts.thread, this.render(seg), this.opts.post)
       this.edits = 0
       this.messages.push(this.editMsg)
     }
+    this.shown = seg.text.length
     this.lastSentAt = this.clock.now()
+  }
+
+  /**
+   * The platform closes a native stream at its time limit whether or not anything changed (a
+   * turn waiting for approval, a long tool): flush before then, so the roll-over happens while
+   * the old stream can still be closed.
+   */
+  private armRollTimer(): void {
+    this.clearRollTimer()
+    const limits = this.caps.nativeStreamLimits
+    if (!limits || !this.handle || this.finishing) return
+    const at = this.handle.startedAt + limits.maxMs - NATIVE_TIME_MARGIN_MS
+    this.rollTimer = this.clock.setTimeout(
+      () => {
+        this.rollTimer = undefined
+        this.dirty = true
+        this.schedule()
+      },
+      Math.max(0, at - this.clock.now()),
+    )
+  }
+
+  private clearRollTimer(): void {
+    if (this.rollTimer === undefined) return
+    this.clock.clearTimeout(this.rollTimer)
+    this.rollTimer = undefined
   }
 
   /** Applies one session event of the turn. */
@@ -318,11 +350,14 @@ export class Streamer {
     try {
       await this.ready
       await this.rolloverIfNeeded()
-      if (this.actualMode === "native" && this.handle)
-        await this.handle.update(this.redactView(this.segment()))
-      else if (this.actualMode === "edit" && this.editMsg) {
-        await this.opts.adapter.edit!(this.editMsg, this.render(this.segment()))
+      const seg = this.segment()
+      if (this.actualMode === "native" && this.handle) {
+        await this.handle.update(this.redactView(seg))
+        this.shown = seg.text.length
+      } else if (this.actualMode === "edit" && this.editMsg) {
+        await this.opts.adapter.edit!(this.editMsg, this.render(seg))
         this.edits++
+        this.shown = seg.text.length
       }
     } catch (error) {
       this.onSendError(error)
@@ -378,11 +413,24 @@ export class Streamer {
         tasks: this.view.tasks.slice(this.taskFloor),
       }
       const final: StreamFinal = { outcome: "continued", summary: "(continued below)" }
-      if (this.actualMode === "native" && this.handle)
-        await this.handle.finish(this.redactView(closing), final)
-      else if (this.actualMode === "edit" && this.editMsg)
-        await this.opts.adapter.edit!(this.editMsg, this.render(closing, final))
-      this.offset += need.cut
+      let cut = need.cut
+      try {
+        if (this.actualMode === "native" && this.handle)
+          await this.handle.finish(this.redactView(closing), final)
+        else if (this.actualMode === "edit" && this.editMsg)
+          await this.opts.adapter.edit!(this.editMsg, this.render(closing, final))
+      } catch (error) {
+        // A rate limit is retried as it is (backoff, or finish's retries). Anything else (the
+        // platform already closed the stream at its time limit, the message is gone) would fail
+        // the same way on every later flush: leave the old message as it last was and carry
+        // what it never showed into the new one.
+        if (error instanceof ConnectorError && error.kind === "rate_limited") throw error
+        this.log.warn("could not close the message; continuing in a new one", {
+          error: errorMessage(error),
+        })
+        cut = Math.min(this.shown, need.cut)
+      }
+      this.offset += cut
       // Finished tasks stay with the message that showed them; running ones move on.
       const running = this.view.tasks.slice(this.taskFloor).filter((t) => t.state === "running")
       this.view.tasks.splice(
@@ -407,6 +455,7 @@ export class Streamer {
   async finish(outcome: Exclude<StreamFinal["outcome"], "continued">, error?: string): Promise<void> {
     if (this.finished || this.finishing) return
     this.finishing = true
+    this.clearRollTimer()
     if (this.timer !== undefined) {
       this.clock.clearTimeout(this.timer)
       this.timer = undefined

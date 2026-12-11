@@ -106,9 +106,9 @@ describe("streamer: native", () => {
     const { clock, fake, streamer, count } = setup()
     await streamer.start()
     streamer.onEvent(delta("part one "))
-    await clock.advance(9 * 60_000)
+    await clock.advance(9 * 60_000 - 1000)
     streamer.onEvent(delta("part two"))
-    await clock.advance(NATIVE_INTERVAL_MS)
+    await clock.advance(1000)
     expect(count("stream.open")).toBe(2)
     const first = fake.ops.find((o) => o.op === "stream.finish") as {
       view: StreamView
@@ -120,6 +120,50 @@ describe("streamer: native", () => {
     const last = fake.ops.at(-1) as { op: string; view: StreamView }
     expect(last.op).toBe("stream.finish")
     expect(last.view.text).toBe("")
+  })
+
+  test("rolls over at the time limit while idle (waiting for approval), not at the next event", async () => {
+    const { clock, fake, streamer, count } = setup()
+    await streamer.start()
+    streamer.onEvent(delta("asking first"))
+    streamer.onEvent({ type: "ui.request", data: { source: "approval" } })
+    await clock.advance(NATIVE_INTERVAL_MS)
+    expect(count("stream.update")).toBe(1)
+    // No events for 12 minutes: the stream is closed and reopened before Feishu's 10 minutes.
+    await clock.advance(12 * 60_000)
+    expect(count("stream.open")).toBe(2)
+    const closed = fake.ops.find((o) => o.op === "stream.finish") as { view: StreamView }
+    expect(closed.view.text).toBe("asking first")
+    streamer.onEvent({ type: "ui.resolved", data: {} })
+    streamer.onEvent(delta("the answer"))
+    await streamer.finish("done")
+    const last = fake.ops.at(-1) as { op: string; view: StreamView; final: { outcome: string } }
+    expect(last.op).toBe("stream.finish")
+    expect(last.view.text).toBe("the answer")
+    expect(last.final.outcome).toBe("done")
+  })
+
+  test("a roll-over whose close is rejected continues in a new message with what was never shown", async () => {
+    const { clock, fake, streamer, count } = setup()
+    await streamer.start()
+    streamer.onEvent(delta("shown "))
+    await clock.advance(NATIVE_INTERVAL_MS)
+    expect(count("stream.update")).toBe(1)
+    await clock.advance(9 * 60_000 - 2 * NATIVE_INTERVAL_MS)
+    // The platform rejects both the next update and the closing one (it closed the stream).
+    fake.failNext("forbidden", undefined, "stream.update")
+    fake.failNext("forbidden", undefined, "stream.finish")
+    streamer.onEvent(delta("not yet shown"))
+    await clock.advance(60_000)
+    expect(count("stream.open")).toBe(2)
+    const second = fake.ops.filter((o) => o.op === "stream.open").at(-1) as { view: StreamView }
+    expect(second.view.text).toBe("not yet shown")
+    streamer.onEvent(delta(" and the end"))
+    await streamer.finish("done")
+    const last = fake.ops.at(-1) as { op: string; view: StreamView; final: { outcome: string } }
+    expect(last.op).toBe("stream.finish")
+    expect(last.view.text).toBe("not yet shown and the end")
+    expect(last.final.outcome).toBe("done")
   })
 
   test("rolls over at 30k characters in one element, carrying only the unsent part", async () => {
