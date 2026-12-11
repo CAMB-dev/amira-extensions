@@ -137,10 +137,27 @@ export class FakeControl implements ConnectorControlApi {
   async tail() {
     return this.tailEntries
   }
+  /** The hub answers "queued": the text reaches the tail only when the test adds it. */
+  sendQueued = false
   async send(thread: string, text: string) {
     this.calls.push(`send ${thread} ${text}`)
     if (this.sendError) throw this.sendError
+    if (this.sendQueued) return { queued: true }
     this.tailEntries = [...this.tailEntries, { at: 2, kind: "user", text: `Local terminal: ${text}` }]
+    return { queued: false }
+  }
+  /** Holds tail() answers until the returned function is called. */
+  holdTail(): () => void {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const entries = () => this.tailEntries
+    this.tail = async () => {
+      await held
+      return entries()
+    }
+    return release
   }
   async test() {
     return { ok: true, bot: { name: "Amira" } }

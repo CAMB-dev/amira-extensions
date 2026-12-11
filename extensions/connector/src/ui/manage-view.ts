@@ -77,7 +77,15 @@ export interface ManageData {
 
 export type ManagePage =
   | { kind: "logs"; entries: LogEntry[] }
-  | { kind: "tail"; thread: ThreadRef; title: string; entries: HubTailEntry[]; error?: string }
+  | {
+      kind: "tail"
+      thread: ThreadRef
+      title: string
+      entries: HubTailEntry[]
+      error?: string
+      /** Sent text the hub answered "queued" for, until the session takes it or it fails. */
+      queued?: string[]
+    }
 
 export const GROUP_PRESETS: { preset: PolicyPreset; label: string }[] = [
   { preset: "allowlist-mention", label: "Allowlisted people, when they @ the bot" },
@@ -563,6 +571,13 @@ function pageUi(page: ManagePage, ctx: Pick<UiContext, "renderReply">): UiNode {
     else lines.push({ kind: "muted", text: e.text, wrap: true })
   }
   if (!lines.length) lines.push({ kind: "muted", text: "Nothing recorded for this thread yet." })
+  const queued = page.queued?.length ?? 0
+  if (queued)
+    lines.push({
+      kind: "warning",
+      text: `Queued: ${queued === 1 ? "your message waits" : `${queued} messages wait`} for a free session; no need to send again.`,
+      wrap: true,
+    })
   return { type: "text", id: "page", lines, follow: true }
 }
 
@@ -788,12 +803,27 @@ function selectedThread(data: ManageData): HubThreadInfo | undefined {
 const TAIL_POLL_MS = 2000
 
 /** Re-reads a thread page's activity; redraws only when it changed. */
-async function reloadTail(data: ManageData, page: Extract<ManagePage, { kind: "tail" }>): Promise<void> {
+export async function reloadTail(
+  data: ManageData,
+  page: Extract<ManagePage, { kind: "tail" }>,
+): Promise<void> {
   if (!data.snap.running || page.error) return
   try {
     const entries = await data.control.tail(page.thread)
     const last = (list: HubTailEntry[]) => list.at(-1)
     if (entries.length === page.entries.length && last(entries)?.at === last(page.entries)?.at) return
+    const since = last(page.entries)?.at ?? Number.NEGATIVE_INFINITY
+    for (const e of entries) {
+      if (!page.queued?.length || e.at <= since) continue
+      // The session took a queued text (its tail entry), or a queued send failed.
+      const i =
+        e.kind === "user"
+          ? page.queued.indexOf(e.text.replace(/^Local terminal: /, ""))
+          : e.kind === "error"
+            ? 0
+            : -1
+      if (i >= 0) page.queued.splice(i, 1)
+    }
     page.entries = entries
     data.view?.requestRender()
   } catch {}
@@ -815,7 +845,11 @@ export function threadInput(data: ManageData, page: Extract<ManagePage, { kind: 
     placeholder: "Message this thread's session (not posted in the chat)",
     hint: `thread ${name}`,
     async submit(text) {
-      await data.control.send(page.thread, text)
+      const { queued } = await data.control.send(page.thread, text)
+      if (queued) {
+        page.queued = [...(page.queued ?? []), text]
+        data.view?.requestRender()
+      }
       await reloadTail(data, page)
     },
   }
@@ -825,6 +859,8 @@ async function openTail(data: ManageData, thread: HubThreadInfo, view: UiControl
   const title = thread.title ?? thread.chatName ?? "Thread"
   try {
     const entries = data.snap.running ? await data.control.tail(thread.thread) : []
+    // Closed while the hub answered: no page, and no poll that nothing would stop.
+    if (!data.view) return
     const page = {
       kind: "tail",
       thread: thread.thread,
@@ -846,6 +882,7 @@ async function openTail(data: ManageData, thread: HubThreadInfo, view: UiControl
     }, TAIL_POLL_MS)
     data.tailTimer.unref?.()
   } catch (error) {
+    if (!data.view) return
     view.pushPage({
       title,
       data: { kind: "tail", thread: thread.thread, title, entries: [], error: errorMessage(error) },
@@ -1111,7 +1148,9 @@ export function createManageView(): ViewDefinition<ManageData> {
         if (event.id === "access") data.selected.access = event.key
         return
       }
-      if (event.type === "key") void onKey(data, String(event.key), view)
+      // The tabs' keys act on the root page only: on a pushed page (a thread with its input,
+      // the hub log) a letter is never a thread or hub action.
+      if (event.type === "key" && !data.page) void onKey(data, String(event.key), view)
     },
   }
 }

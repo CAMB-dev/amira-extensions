@@ -7,7 +7,9 @@ import {
   createManageView,
   logLines,
   type ManageData,
+  type ManagePage,
   manageViewUi,
+  reloadTail,
   threadTree,
 } from "../../src/ui/manage-view.ts"
 import { statusView } from "../../src/ui/status-item.ts"
@@ -257,6 +259,7 @@ test("threads keys need a running hub and a selection; Enter opens recent activi
   const control = d.control as FakeControl
   control.snap = snapshot({ threads: THREADS })
   const v = new FakeView()
+  d.view = v
   view.onEvent?.({ type: "tab", id: "tabs", key: "threads" }, d, v)
   view.onEvent?.({ type: "select", id: "threads", key: THREADS[0]!.thread }, d, v)
   view.onEvent?.({ type: "key", key: "r" }, d, v)
@@ -265,6 +268,9 @@ test("threads keys need a running hub and a selection; Enter opens recent activi
   view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
   await tick(5)
   expect(v.pages[0]?.title).toBe("Clean the build")
+  // Back at the root (the host's render clears the page).
+  v.popPage()
+  d.page = undefined
   d.snap = snapshot({ running: false, status: undefined, threads: THREADS })
   view.onEvent?.({ type: "key", key: "x" }, d, v)
   await tick(5)
@@ -314,6 +320,7 @@ test("a thread page claims the input for that thread; other pages and a stopped 
   // With the hub stopped the page is read-only: no claim.
   const stopped = data({ snap: snapshot({ running: false, status: undefined, threads: THREADS }) })
   const v2 = new FakeView()
+  stopped.view = v2
   view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, stopped, v2)
   await tick(5)
   expect(v2.pages).toHaveLength(1)
@@ -325,9 +332,79 @@ test("a host without setInput (API before 0.1.74) still opens the thread page", 
   const d = data()
   const v = new FakeView() as FakeView & { setInput?: unknown }
   Object.defineProperty(v, "setInput", { value: undefined })
+  d.view = v
   view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
   await tick(5)
   expect(v.pages[0]?.title).toBe("Clean the build")
+  view.onClose?.(d)
+})
+
+test("on a thread page the tabs' keys do nothing: a typed letter never releases, mutes or stops", async () => {
+  const view = createManageView()
+  const d = data()
+  const control = d.control as FakeControl
+  control.snap = snapshot({ threads: THREADS })
+  const v = new FakeView()
+  d.view = v
+  view.onEvent?.({ type: "tab", id: "tabs", key: "threads" }, d, v)
+  view.onEvent?.({ type: "select", id: "threads", key: THREADS[0]!.thread }, d, v)
+  view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
+  await tick(5)
+  expect(v.input).toBeDefined()
+  v.answers.confirm = true
+  for (const key of ["r", "m", "l", "x", "n", "s", "u"]) view.onEvent?.({ type: "key", key }, d, v)
+  await tick(5)
+  expect(control.calls).toEqual([])
+  expect(v.confirms).toEqual([])
+  expect(v.pages).toHaveLength(1)
+  expect(v.input).toBeDefined()
+  expect(v.closed).toBe(false)
+  view.onClose?.(d)
+})
+
+test("a manager closed before the thread's activity arrives pushes no page and starts no poll", async () => {
+  const view = createManageView()
+  const d = data()
+  const control = d.control as FakeControl
+  control.snap = snapshot({ threads: THREADS })
+  const v = new FakeView()
+  d.view = v
+  const release = control.holdTail()
+  view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
+  await tick(5)
+  view.onClose?.(d)
+  release()
+  await tick(5)
+  expect(v.pages).toHaveLength(0)
+  expect(d.tailTimer).toBeUndefined()
+  expect(d.page).toBeUndefined()
+})
+
+test("a send the hub queued says so on the page until the session takes it", async () => {
+  const view = createManageView()
+  const d = data()
+  const control = d.control as FakeControl
+  control.snap = snapshot({ threads: THREADS })
+  const v = new FakeView()
+  d.view = v
+  view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
+  await tick(5)
+  const page = d.page as Extract<ManagePage, { kind: "tail" }>
+  const shown = () => textOf(manageViewUi(d, { now: 0, page: { data: page } }))
+  control.sendQueued = true
+  await v.input!.submit("first")
+  expect(shown()).toContain("Queued: your message waits for a free session; no need to send again.")
+  await v.input!.submit("second")
+  expect(shown()).toContain("Queued: 2 messages wait")
+  control.tailEntries = [...control.tailEntries, { at: 3, kind: "user", text: "Local terminal: first" }]
+  await reloadTail(d, page)
+  expect(shown()).toContain("Queued: your message waits")
+  control.tailEntries = [
+    ...control.tailEntries,
+    { at: 4, kind: "error", text: "Could not send your message: no amira on PATH" },
+  ]
+  await reloadTail(d, page)
+  expect(shown()).not.toContain("Queued")
   view.onClose?.(d)
 })
 
