@@ -257,7 +257,7 @@ test("setup starts the hub and prints an owner claim code; start again exits 3; 
     expect(await runConnectorCommand(setup.ctx, { ...hubs.deps, lark: async () => lark.deps })).toBe(0)
     const result = JSON.parse(setup.out())
     expect(result.started).toBe(true)
-    expect(result.claim.code).toMatch(/^\d{4}-\d{2}$/)
+    expect(result.claim.code).toMatch(/^\d{6}-\d{2}$/)
 
     const again = context(h, ["start"])
     expect(await runConnectorCommand(again.ctx, hubs.deps)).toBe(3)
@@ -329,7 +329,7 @@ test("with the hub running, edits go through config.patch and pairing/claim/thre
 
     const claim = context(h, ["claim", "--json"])
     expect(await runConnectorCommand(claim.ctx)).toBe(0)
-    expect(JSON.parse(claim.out()).code).toMatch(/^\d{4}-\d{2}$/)
+    expect(JSON.parse(claim.out()).code).toMatch(/^\d{6}-\d{2}$/)
 
     const threads = context(h, ["threads", "--json"])
     expect(await runConnectorCommand(threads.ctx)).toBe(0)

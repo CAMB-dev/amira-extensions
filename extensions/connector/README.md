@@ -32,7 +32,7 @@ Then, in Amira, type `/connector`. Requires Amira extension API `^0.1.73`.
 6. **Finish**: the workspace for chat sessions, who may start sessions in groups, what chat shows
    of a turn, and whether to start the hub now.
 
-After that the manager opens with an **owner claim code** (`1234-56`): DM it to the bot and you
+After that the manager opens with an **owner claim code** (`482193-50`): DM it to the bot and you
 become its owner (allowlisted, approver, and your DM is the bot's home channel).
 
 The new app's credentials are saved as soon as the scan completes, so cancelling a later step

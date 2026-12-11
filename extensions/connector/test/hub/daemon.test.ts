@@ -37,10 +37,11 @@ async function running(mutate?: (c: ConnectorConfig) => void, over: Parameters<t
 }
 
 test("claim codes carry a check: typos are rejected", () => {
-  expect(makeClaimCode(4821)).toBe("4821-68")
-  expect(normalizeClaimCode(" 4821 68 ")).toBe("4821-68")
-  expect(normalizeClaimCode("4821-69")).toBeUndefined()
-  expect(normalizeClaimCode("hello 4821-68")).toBeUndefined()
+  expect(makeClaimCode("482193")).toBe("482193-50")
+  expect(normalizeClaimCode(" 482193 50 ")).toBe("482193-50")
+  expect(normalizeClaimCode("48219350")).toBe("482193-50")
+  expect(normalizeClaimCode("482193-07")).toBeUndefined()
+  expect(normalizeClaimCode("hello 482193-50")).toBeUndefined()
 })
 
 test("start: hub.json, status over IPC, bot identity recorded in config", async () => {
@@ -227,11 +228,11 @@ test("owner claim: a DM with the code makes the sender owner, approver and home 
   try {
     const watchFrom = (await t.call<HubWatchResult>({ op: "watch", sinceSeq: 0, timeoutMs: 0 })).cursor
     const { code, expiresAt } = await t.call<ClaimResult>({ op: "claim.create" })
-    expect(code).toMatch(/^\d{4}-\d{2}$/)
+    expect(code).toMatch(/^\d{6}-\d{2}$/)
     expect(expiresAt).toBeGreaterThan(Date.now() + 59 * 60_000)
     expect(readHubInfo(t.h.home)!.claimHash).toMatch(/^[a-f0-9]{64}$/)
     expect(readFileSync(paths(t.h.home).hub, "utf8")).not.toContain(code)
-    t.adapter.inject(dm("0000-01"))
+    t.adapter.inject(dm("000000-01"))
     t.adapter.inject(dm(code))
     expect(t.connectors[0]!.replies).toEqual(["claimed"])
     const config = readConfig(t.h.home)!

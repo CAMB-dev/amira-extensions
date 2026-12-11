@@ -125,16 +125,21 @@ const COLLECT_UNKNOWN_MS = 10 * 60_000
 const sha = (text: string) => createHash("sha256").update(text).digest("hex")
 const userKeyOf = (identity: Identity) => `${identity.platform}:${identity.userId}`
 
-/** "4821-09": four digits and a two-digit check (n mod 97), so typos are caught. */
-export function makeClaimCode(n = randomInt(0, 10_000)): string {
-  const body = String(n).padStart(4, "0")
-  return `${body}-${String(n % 97).padStart(2, "0")}`
+/**
+ * Fallback owner claim codes, used only when the core gate does not offer claims. Same shape as
+ * the gate's (spec §4.3): six digits and two check digits, e.g. "482193-07".
+ */
+function claimCheck(digits: string): string {
+  let sum = 0
+  for (let i = 0; i < digits.length; i++) sum += Number(digits[i]) * (i + 3)
+  return String(sum % 97).padStart(2, "0")
+}
+export function makeClaimCode(digits = String(randomInt(0, 1_000_000)).padStart(6, "0")): string {
+  return `${digits}-${claimCheck(digits)}`
 }
 export function normalizeClaimCode(text: string): string | undefined {
-  const match = /^\s*(\d{4})\s*-?\s*(\d{2})\s*$/.exec(text)
-  if (!match) return undefined
-  const n = Number(match[1])
-  if (n % 97 !== Number(match[2])) return undefined
+  const match = /^\s*(\d{6})[\s-]?(\d{2})\s*$/.exec(text)
+  if (!match || claimCheck(match[1]!) !== match[2]) return undefined
   return `${match[1]}-${match[2]}`
 }
 
