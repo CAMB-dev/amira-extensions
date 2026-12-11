@@ -9,7 +9,9 @@ const SRC = path.resolve(import.meta.dir, "../../src")
 function importsOf(file: string): string[] {
   const text = readFileSync(file, "utf8")
   const out: string[] = []
-  for (const m of text.matchAll(/(?:import|export)\s[^"'`]*?from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/g)) {
+  for (const m of text.matchAll(
+    /(?:import|export)\s[^"'`]*?from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/g,
+  )) {
     out.push((m[1] ?? m[2] ?? m[3])!)
   }
   return out

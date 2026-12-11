@@ -105,26 +105,47 @@ export function createFakeLark(opts: FakeLarkOptions = {}) {
       }
       return { status: 400, body: { code: 10014, msg: "app secret invalid" } }
     }
-    if (!r.auth?.startsWith("Bearer t-")) return { status: 401, body: { code: 99991663, msg: "Invalid access token" } }
+    if (!r.auth?.startsWith("Bearer t-"))
+      return { status: 401, body: { code: 99991663, msg: "Invalid access token" } }
     if (p === "/open-apis/bot/v3/info") {
       return {
         body: {
           code: 0,
           msg: "ok",
-          bot: { open_id: opts.botOpenId ?? BOT_OPEN_ID, app_name: opts.botName ?? "Amira", activate_status: 2 },
+          bot: {
+            open_id: opts.botOpenId ?? BOT_OPEN_ID,
+            app_name: opts.botName ?? "Amira",
+            activate_status: 2,
+          },
         },
       }
     }
-    let m: RegExpMatchArray | null
+    const reply = p.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/)
+    const single = p.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)$/)
     if (r.method === "POST" && p === "/open-apis/im/v1/messages") {
       return ok({ message_id: `om_gen_${++seq}`, chat_id: r.body?.receive_id })
     }
-    if (r.method === "POST" && (m = p.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/))) {
-      return ok({ message_id: `om_gen_${++seq}`, root_id: m[1], parent_id: m[1], thread_id: r.body?.reply_in_thread ? "omt_1" : undefined })
+    if (r.method === "POST" && reply) {
+      return ok({
+        message_id: `om_gen_${++seq}`,
+        root_id: reply[1],
+        parent_id: reply[1],
+        thread_id: r.body?.reply_in_thread ? "omt_1" : undefined,
+      })
     }
-    if ((r.method === "PATCH" || r.method === "PUT") && /^\/open-apis\/im\/v1\/messages\/[^/]+$/.test(p)) return ok()
-    if (r.method === "GET" && (m = p.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)$/))) {
-      return ok({ items: [{ message_id: m[1], root_id: "om_root_from_get", chat_id: "oc_from_get", msg_type: "interactive" }] })
+    if ((r.method === "PATCH" || r.method === "PUT") && /^\/open-apis\/im\/v1\/messages\/[^/]+$/.test(p))
+      return ok()
+    if (r.method === "GET" && single) {
+      return ok({
+        items: [
+          {
+            message_id: single[1],
+            root_id: "om_root_from_get",
+            chat_id: "oc_from_get",
+            msg_type: "interactive",
+          },
+        ],
+      })
     }
     if (r.method === "POST" && /^\/open-apis\/im\/v1\/messages\/[^/]+\/reactions$/.test(p)) {
       return ok({ reaction_id: `r_${++seq}` })

@@ -64,7 +64,12 @@ export function encodeAddons(addons: unknown): string {
 
 type Json = Record<string, unknown>
 
-async function call(host: string, form: Record<string, string>, f: typeof fetch, signal?: AbortSignal): Promise<Json> {
+async function call(
+  host: string,
+  form: Record<string, string>,
+  f: typeof fetch,
+  signal?: AbortSignal,
+): Promise<Json> {
   const res = await f(`${host}${ENDPOINT}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -95,7 +100,12 @@ export async function beginRegistration(opts: BeginOptions): Promise<Registratio
   const host = hosts[opts.brand]
   const body = await call(
     host,
-    { action: "begin", archetype: "PersonalAgent", auth_method: "client_secret", request_user_info: "open_id tenant_brand" },
+    {
+      action: "begin",
+      archetype: "PersonalAgent",
+      auth_method: "client_secret",
+      request_user_info: "open_id tenant_brand",
+    },
     f,
     opts.signal,
   )
@@ -110,7 +120,8 @@ export async function beginRegistration(opts: BeginOptions): Promise<Registratio
   url.searchParams.set("tp", "sdk")
   url.searchParams.set("source", SOURCE)
   // No name/desc presets: they make the URL (and the QR code) a lot bigger.
-  if (opts.collectGroupMessages) url.searchParams.set("addons", encodeAddons({ scopes: { tenant: [GROUP_MSG_SCOPE] } }))
+  if (opts.collectGroupMessages)
+    url.searchParams.set("addons", encodeAddons({ scopes: { tenant: [GROUP_MSG_SCOPE] } }))
   const expiresIn = num(body.expires_in) ?? num(body.expire_in) ?? 600
   return {
     deviceCode,
@@ -152,7 +163,8 @@ export async function pollRegistration(
   const appSecret = str(body.client_secret)
   if (appId && appSecret) {
     const info = (body.user_info ?? {}) as Json
-    const brand: LarkBrand = info.tenant_brand === "lark" ? "lark" : info.tenant_brand === "feishu" ? "feishu" : start.brand
+    const brand: LarkBrand =
+      info.tenant_brand === "lark" ? "lark" : info.tenant_brand === "feishu" ? "feishu" : start.brand
     return { state: "done", appId, appSecret, openId: str(info.open_id), brand }
   }
   switch (body.error) {
@@ -166,7 +178,8 @@ export async function pollRegistration(
     case "expired_token":
       return { state: "expired" }
     default: {
-      const message = str(body.error_description) ?? str(body.error) ?? "Unexpected response from the registration service"
+      const message =
+        str(body.error_description) ?? str(body.error) ?? "Unexpected response from the registration service"
       return { state: "error", message }
     }
   }

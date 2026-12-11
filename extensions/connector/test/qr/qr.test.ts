@@ -5,7 +5,8 @@ import { cliQrCaps, type QrCaps, type QrRender, renderQr, SGR_QR_ON, SGR_RESET }
 
 // Typical device-flow links: plain (96), with the group_msg addon (192), and a long one (364).
 function link(len: number): string {
-  const base = "https://open.feishu.cn/page/launcher?user_code=ABCD-EFGH&from=sdk&tp=sdk&source=node-sdk/amira&x="
+  const base =
+    "https://open.feishu.cn/page/launcher?user_code=ABCD-EFGH&from=sdk&tp=sdk&source=node-sdk/amira&x="
   return (base + "q".repeat(Math.max(0, len - base.length))).slice(0, len)
 }
 
@@ -15,7 +16,10 @@ const BIG: Omit<QrCaps, "darkBackground" | "ansi"> = { width: 300, height: 300, 
  * Turn rendered text back into what a camera sees on screen: glyph cells in the foreground colour,
  * the rest in the background colour. 4 px per module.
  */
-function screenshot(r: QrRender, screen: { fg: number; bg: number }): { data: Uint8ClampedArray; w: number; h: number } {
+function screenshot(
+  r: QrRender,
+  screen: { fg: number; bg: number },
+): { data: Uint8ClampedArray; w: number; h: number } {
   const SCALE = 4
   const lines = r.lines.map((l) => l.replaceAll(SGR_QR_ON, "").replaceAll(SGR_RESET, ""))
   const grid: boolean[][] = [] // true = ink (foreground)
@@ -51,7 +55,11 @@ function screenshot(r: QrRender, screen: { fg: number; bg: number }): { data: Ui
   return { data, w, h }
 }
 
-function decode(r: QrRender, screen: { fg: number; bg: number }, inversion: "dontInvert" | "attemptBoth" = "dontInvert") {
+function decode(
+  r: QrRender,
+  screen: { fg: number; bg: number },
+  inversion: "dontInvert" | "attemptBoth" = "dontInvert",
+) {
   const s = screenshot(r, screen)
   return jsQR(s.data, s.w, s.h, { inversionAttempts: inversion })?.data
 }
@@ -132,8 +140,12 @@ describe("renderQr size selection and fallback", () => {
     expect(fit.rows).toBe(21)
     expect(fit.lines.length).toBe(21)
     expect(fit.need).toEqual({ width: 41, height: 29 })
-    expect(renderQr(text, { width: 40, height: 29, darkBackground: true, ansi: false, asciiOnly: false }).style).toBe("link")
-    expect(renderQr(text, { width: 41, height: 28, darkBackground: true, ansi: false, asciiOnly: false }).style).toBe("link")
+    expect(
+      renderQr(text, { width: 40, height: 29, darkBackground: true, ansi: false, asciiOnly: false }).style,
+    ).toBe("link")
+    expect(
+      renderQr(text, { width: 41, height: 28, darkBackground: true, ansi: false, asciiOnly: false }).style,
+    ).toBe("link")
   })
   test("ascii is used when halfblock does not fit only if twice the width fits (rarely)", () => {
     // halfblock never fits in less room than ascii, so the chain halfblock → ascii → link ends in link
@@ -143,15 +155,22 @@ describe("renderQr size selection and fallback", () => {
     expect(r.need).toEqual({ width: 41, height: 29 })
   })
   test("asciiOnly skips half blocks", () => {
-    expect(renderQr(text, { width: 200, height: 100, darkBackground: true, ansi: false, asciiOnly: true }).style).toBe("ascii")
-    expect(renderQr(text, { width: 81, height: 100, darkBackground: true, ansi: false, asciiOnly: true }).style).toBe("link")
-    expect(renderQr(text, { width: 82, height: 49, darkBackground: true, ansi: false, asciiOnly: true }).style).toBe("ascii")
+    expect(
+      renderQr(text, { width: 200, height: 100, darkBackground: true, ansi: false, asciiOnly: true }).style,
+    ).toBe("ascii")
+    expect(
+      renderQr(text, { width: 81, height: 100, darkBackground: true, ansi: false, asciiOnly: true }).style,
+    ).toBe("link")
+    expect(
+      renderQr(text, { width: 82, height: 49, darkBackground: true, ansi: false, asciiOnly: true }).style,
+    ).toBe("ascii")
   })
   test("prefer link always gives link; prefer ascii never upgrades to halfblock", () => {
     expect(renderQr(text, { ...BIG, darkBackground: true, ansi: false }, "link").style).toBe("link")
-    expect(renderQr(text, { width: 60, height: 100, darkBackground: true, ansi: false, asciiOnly: false }, "ascii").style).toBe(
-      "link",
-    )
+    expect(
+      renderQr(text, { width: 60, height: 100, darkBackground: true, ansi: false, asciiOnly: false }, "ascii")
+        .style,
+    ).toBe("link")
   })
   test("group_msg link (192 chars, v8) needs 53×27 for the code", () => {
     const r = renderQr(link(192), { ...BIG, darkBackground: true, ansi: false })

@@ -107,7 +107,14 @@ export function renderQr(text: string, caps: QrCaps, prefer?: QrStyle): QrRender
     }
     if (style === "ascii" && fits(n * 2, n)) {
       const lines = renderAscii(withQuietZone(qr.modules, quiet), inkIsDark)
-      return { style, lines: caps.ansi ? lines.map(paint) : lines, cols: n * 2, rows: n, version: qr.version, need }
+      return {
+        style,
+        lines: caps.ansi ? lines.map(paint) : lines,
+        cols: n * 2,
+        rows: n,
+        version: qr.version,
+        need,
+      }
     }
   }
   return { style: "link", lines: [], cols: 0, rows: 0, version: qr.version, need }

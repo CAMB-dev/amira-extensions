@@ -98,7 +98,8 @@ export async function fetchTenantToken(
     const expire = typeof body.expire === "number" ? body.expire : 7200
     return { token, expiresAt: Date.now() + expire * 1000 }
   }
-  if (res.status >= 500) throw new ConnectorError("transient", `token: HTTP ${res.status}`, undefined, body.code)
+  if (res.status >= 500)
+    throw new ConnectorError("transient", `token: HTTP ${res.status}`, undefined, body.code)
   throw new ConnectorError("auth", `token: code=${body.code} ${body.msg ?? ""}`.trim(), undefined, body.code)
 }
 
@@ -137,7 +138,11 @@ export function isTokenErrorCode(code: unknown): boolean {
   return typeof code === "number" && AUTH_CODES.has(code)
 }
 
-export async function fetchBotInfo(token: string, brand: LarkBrand, opts: LarkHttpOptions = {}): Promise<LarkBotInfo> {
+export async function fetchBotInfo(
+  token: string,
+  brand: LarkBrand,
+  opts: LarkHttpOptions = {},
+): Promise<LarkBotInfo> {
   const f = opts.fetch ?? fetch
   const base = opts.baseUrl ?? larkOpenBaseUrl(brand)
   let res: Response
@@ -151,13 +156,30 @@ export async function fetchBotInfo(token: string, brand: LarkBrand, opts: LarkHt
     throw new ConnectorError("transient", `cannot reach ${base}: ${(e as Error).message}`)
   }
   const body = await readBody(res)
-  const bot = (body.bot ?? {}) as { open_id?: string; app_name?: string; activate_status?: number; avatar_url?: string }
-  if (body.code === 0 && bot.open_id) {
-    return { openId: bot.open_id, name: bot.app_name, activateStatus: bot.activate_status, avatarUrl: bot.avatar_url }
+  const bot = (body.bot ?? {}) as {
+    open_id?: string
+    app_name?: string
+    activate_status?: number
+    avatar_url?: string
   }
-  if (isTokenErrorCode(body.code)) throw new ConnectorError("auth", `bot/v3/info: code=${body.code} ${body.msg ?? ""}`.trim())
-  if (res.status >= 500) throw new ConnectorError("transient", `bot/v3/info: HTTP ${res.status}`, undefined, body.code)
-  throw new ConnectorError("forbidden", `bot/v3/info: code=${body.code} ${body.msg ?? ""}`.trim(), undefined, body.code)
+  if (body.code === 0 && bot.open_id) {
+    return {
+      openId: bot.open_id,
+      name: bot.app_name,
+      activateStatus: bot.activate_status,
+      avatarUrl: bot.avatar_url,
+    }
+  }
+  if (isTokenErrorCode(body.code))
+    throw new ConnectorError("auth", `bot/v3/info: code=${body.code} ${body.msg ?? ""}`.trim())
+  if (res.status >= 500)
+    throw new ConnectorError("transient", `bot/v3/info: HTTP ${res.status}`, undefined, body.code)
+  throw new ConnectorError(
+    "forbidden",
+    `bot/v3/info: code=${body.code} ${body.msg ?? ""}`.trim(),
+    undefined,
+    body.code,
+  )
 }
 
 export type LarkAppCheck =
@@ -176,10 +198,18 @@ export type LarkAppCheck =
  * "Test connection", `amira connector test` and right after scan-to-create. Never throws for
  * expected failures; it returns a reason the UI can show.
  */
-export async function checkLarkApp(creds: LarkCredentials, opts: LarkHttpOptions = {}): Promise<LarkAppCheck> {
+export async function checkLarkApp(
+  creds: LarkCredentials,
+  opts: LarkHttpOptions = {},
+): Promise<LarkAppCheck> {
   const consoleUrl = larkConsoleUrl(creds.brand, isLarkAppId(creds.appId) ? creds.appId : undefined)
   if (!isLarkAppId(creds.appId)) {
-    return { ok: false, reason: "auth", message: "App ID should look like cli_ followed by 16 hex characters.", consoleUrl }
+    return {
+      ok: false,
+      reason: "auth",
+      message: "App ID should look like cli_ followed by 16 hex characters.",
+      consoleUrl,
+    }
   }
   if (!creds.appSecret) return { ok: false, reason: "auth", message: "App Secret is empty.", consoleUrl }
   try {
@@ -190,7 +220,12 @@ export async function checkLarkApp(creds: LarkCredentials, opts: LarkHttpOptions
     if (opts.signal?.aborted) throw e
     const err = e instanceof ConnectorError ? e : new ConnectorError("transient", String(e))
     if (err.kind === "auth") {
-      return { ok: false, reason: "auth", message: `The App ID or App Secret was rejected (${err.message}).`, consoleUrl }
+      return {
+        ok: false,
+        reason: "auth",
+        message: `The App ID or App Secret was rejected (${err.message}).`,
+        consoleUrl,
+      }
     }
     if (err.kind === "transient") return { ok: false, reason: "network", message: err.message, consoleUrl }
     return {

@@ -49,16 +49,28 @@ describe("auth", () => {
   })
 
   test("checkLarkApp: ok, auth, not_ready, network, bad app id", async () => {
-    expect(await checkLarkApp(creds, { baseUrl: fake.url })).toMatchObject({ ok: true, bot: { name: "Amira" } })
-    expect(await checkLarkApp({ ...creds, appSecret: "x" }, { baseUrl: fake.url })).toMatchObject({ ok: false, reason: "auth" })
-    fake.queue("GET /open-apis/bot/v3/info", { status: 400, body: { code: 230002, msg: "bot ability not enabled" } })
+    expect(await checkLarkApp(creds, { baseUrl: fake.url })).toMatchObject({
+      ok: true,
+      bot: { name: "Amira" },
+    })
+    expect(await checkLarkApp({ ...creds, appSecret: "x" }, { baseUrl: fake.url })).toMatchObject({
+      ok: false,
+      reason: "auth",
+    })
+    fake.queue("GET /open-apis/bot/v3/info", {
+      status: 400,
+      body: { code: 230002, msg: "bot ability not enabled" },
+    })
     const nr = await checkLarkApp(creds, { baseUrl: fake.url })
     expect(nr).toMatchObject({ ok: false, reason: "not_ready" })
     if (!nr.ok) {
       expect(nr.message).toContain("published")
       expect(nr.consoleUrl).toBe(`https://open.feishu.cn/app/${FAKE_APP_ID}`)
     }
-    expect(await checkLarkApp(creds, { baseUrl: "http://127.0.0.1:1" })).toMatchObject({ ok: false, reason: "network" })
+    expect(await checkLarkApp(creds, { baseUrl: "http://127.0.0.1:1" })).toMatchObject({
+      ok: false,
+      reason: "network",
+    })
     expect(await checkLarkApp({ ...creds, appId: "cli_x" })).toMatchObject({ ok: false, reason: "auth" })
     const lark = await checkLarkApp({ ...creds, brand: "lark", appId: "bad" })
     expect(!lark.ok && lark.consoleUrl).toBe("https://open.larksuite.com/app")

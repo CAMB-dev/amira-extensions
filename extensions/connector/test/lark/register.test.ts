@@ -27,7 +27,8 @@ function makeServer(host: "feishu" | "lark") {
     port: 0,
     async fetch(req) {
       const url = new URL(req.url)
-      if (url.pathname !== "/oauth/v1/app/registration" || req.method !== "POST") return new Response("no", { status: 404 })
+      if (url.pathname !== "/oauth/v1/app/registration" || req.method !== "POST")
+        return new Response("no", { status: 404 })
       const form = Object.fromEntries(new URLSearchParams(await req.text()))
       hits.push({ host, form, contentType: req.headers.get("content-type") })
       if (form.action === "begin") return Response.json(beginReply.body, { status: beginReply.status })
@@ -49,7 +50,10 @@ const BEGIN_OK = {
   expires_in: 3600,
   interval: 5,
 }
-const PENDING: Reply = { status: 400, body: { error: "authorization_pending", error_description: "pending", code: 20094 } }
+const PENDING: Reply = {
+  status: 400,
+  body: { error: "authorization_pending", error_description: "pending", code: 20094 },
+}
 
 beforeAll(() => {
   hits = []
@@ -173,7 +177,11 @@ describe("pollRegistration", () => {
     const s = await started()
     pollReplies.feishu.push({
       status: 200,
-      body: { client_id: "cli_0123456789abcdef", client_secret: "sec", user_info: { open_id: "ou_me", tenant_brand: "feishu" } },
+      body: {
+        client_id: "cli_0123456789abcdef",
+        client_secret: "sec",
+        user_info: { open_id: "ou_me", tenant_brand: "feishu" },
+      },
     })
     expect(await pollRegistration(s)).toEqual({
       state: "done",
@@ -186,10 +194,17 @@ describe("pollRegistration", () => {
 
   test("tenant_brand=lark switches the host once and polls there", async () => {
     const s = await started()
-    pollReplies.feishu.push({ status: 400, body: { error: "authorization_pending", user_info: { tenant_brand: "lark" } } })
+    pollReplies.feishu.push({
+      status: 400,
+      body: { error: "authorization_pending", user_info: { tenant_brand: "lark" } },
+    })
     pollReplies.lark.push(PENDING, {
       status: 200,
-      body: { client_id: "cli_0123456789abcdef", client_secret: "sec", user_info: { open_id: "ou_me", tenant_brand: "lark" } },
+      body: {
+        client_id: "cli_0123456789abcdef",
+        client_secret: "sec",
+        user_info: { open_id: "ou_me", tenant_brand: "lark" },
+      },
     })
     expect(await pollRegistration(s)).toEqual({ state: "pending" })
     expect(hits.map((h) => h.host)).toEqual(["feishu", "lark"])
