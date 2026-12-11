@@ -14,7 +14,7 @@ export interface ResponsePolicy {
   trigger: "mention" | "any"
 }
 
-/** The five presets the UI offers; `allowlist-mention` is the group default. */
+/** The five presets the UI offers; `mention-only` is the group default (anyone who @s the bot; approvals still need an approver). */
 export const POLICY_PRESETS = {
   "respond-all": { mode: "respond", who: "all", trigger: "any" },
   allowlist: { mode: "respond", who: "allowlist", trigger: "any" },
@@ -97,7 +97,7 @@ export function defaultConfig(cwd: string): ConnectorConfig {
       cwd,
       exposure: "summary",
       dm: { mode: "respond", who: "allowlist", trigger: "any" },
-      group: { ...POLICY_PRESETS["allowlist-mention"] },
+      group: { ...POLICY_PRESETS["mention-only"] },
     },
     chats: {},
     allowFrom: [],

@@ -323,11 +323,11 @@ export function finishForm(
         type: "select",
         label: "Group access",
         help: "Who can start a session in a group chat",
-        default: "allowlist-mention",
+        default: "mention-only",
         options: GROUP_PRESETS.map((p) => ({
           value: p.preset,
           label: p.label,
-          ...(p.preset === "allowlist-mention" ? { description: "recommended" } : {}),
+          ...(p.preset === "mention-only" ? { description: "recommended" } : {}),
         })),
       },
       {

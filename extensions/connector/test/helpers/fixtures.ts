@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { type ConnectorConfig, defaultConfig } from "../../src/store/schema.ts"
+import { type ConnectorConfig, defaultConfig, POLICY_PRESETS } from "../../src/store/schema.ts"
 
 export function sandbox() {
   const root = mkdtempSync(path.join(os.tmpdir(), "cn-"))
@@ -27,6 +27,8 @@ export function testConfig(
   c.owner = "fake:owner"
   c.allowFrom = ["fake:owner", "fake:alice"]
   c.approvers = ["fake:owner"]
+  // Tests exercise the allowlist rules, so pin the stricter group preset rather than the default.
+  c.defaults.group = { ...POLICY_PRESETS["allowlist-mention"] }
   change?.(c)
   return c
 }

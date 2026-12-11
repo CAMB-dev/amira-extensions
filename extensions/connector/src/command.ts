@@ -299,7 +299,7 @@ async function runSetup(
 ): Promise<Record<string, unknown>> {
   const brand = values.brand ?? "feishu"
   if (brand !== "feishu" && brand !== "lark") throw usage("--brand must be feishu or lark")
-  const preset = values["group-policy"] ?? "allowlist-mention"
+  const preset = values["group-policy"] ?? "mention-only"
   if (!(preset in POLICY_PRESETS))
     throw usage(`--group-policy must be one of ${Object.keys(POLICY_PRESETS).join(", ")}`)
   const exposure = values.exposure ?? "summary"

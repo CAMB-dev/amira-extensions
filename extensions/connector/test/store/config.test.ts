@@ -21,7 +21,7 @@ describe("schema", () => {
   test("defaults are valid and match the spec", () => {
     const c = defaultConfig("/w")
     expect(validateConfig(c).ok).toBe(true)
-    expect(c.defaults.group).toEqual(POLICY_PRESETS["allowlist-mention"])
+    expect(c.defaults.group).toEqual(POLICY_PRESETS["mention-only"])
     expect(c.defaults.dm).toEqual({ mode: "respond", who: "allowlist", trigger: "any" })
     expect(c.defaults.exposure).toBe("summary")
     expect(c.sessions).toEqual({ maxChildren: 4, idleMinutes: 15, approvalTimeoutMinutes: 30 })

@@ -132,7 +132,7 @@ test("response: radio rows reflect the config; groups seen in threads are offere
   if (tree?.type !== "tree") return
   const group = tree.items.find((i) => i.key === "group")!
   const on = group.children!.find((c) => c.node?.[0] && "text" in c.node[0] && c.node[0].text.startsWith("◉"))
-  expect(on?.key).toBe("pol|group|allowlist-mention")
+  expect(on?.key).toBe("pol|group|mention-only")
   const chats = tree.items.find((i) => i.key === "chats")!
   expect(chats.children!.map((c) => c.key)).toEqual(["chat|lark:cli_x:oc_g1"])
   expect(textOf(chats.children![0]!.aside)).toContain("Record only")
