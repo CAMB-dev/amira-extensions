@@ -168,10 +168,10 @@ test("logs: level tones and the warn/error filter", () => {
 })
 
 test("banner: claim code, then owner after the claimed event", () => {
-  const notes: string[] = []
+  let access = 0
   const d = data({
     banner: { kind: "claim", code: "4821-68", expiresAt: 10_000 + 59 * 60_000 },
-    notify: (t) => notes.push(t),
+    onAccess: () => access++,
   })
   const banner = textOf(manageViewUi(d, ctx))
   expect(banner).toContain("DM the bot this code to become its owner:")
@@ -179,7 +179,8 @@ test("banner: claim code, then owner after the claimed event", () => {
   expect(banner).toContain("(expires in 59 min)")
   expect(applyEvent(d, { seq: 1, at: 1, type: "claimed", owner: "lark:ou_me", name: "Zhang San" })).toBe(true)
   expect(textOf(manageViewUi(d, ctx))).toContain("✓ You are the owner (Zhang San)")
-  expect(notes[0]).toContain("Zhang San is now the owner")
+  // The status poller notifies; the manager only asks it to look now.
+  expect(access).toBe(1)
   expect(applyEvent(d, { seq: 2, at: 2, type: "log", level: "warn", text: "x" })).toBe(false)
   expect(d.logs).toHaveLength(1)
 })

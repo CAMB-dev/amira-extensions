@@ -62,7 +62,11 @@ export interface ManageData {
   view?: UiControl
   /** Closes the view and runs setup again (`u`). */
   onResetup?: () => void
-  notify?: (text: string) => void
+  /**
+   * A pairing request or an owner claim arrived. The status poller re-reads the hub and notifies,
+   * so the manager does not notify too (it would say everything twice).
+   */
+  onAccess?: () => void
 }
 
 export type ManagePage =
@@ -647,10 +651,10 @@ export function applyEvent(data: ManageData, event: HubEvent): boolean {
       return false
     case "claimed":
       data.banner = { kind: "claimed", owner: event.owner, ...(event.name ? { name: event.name } : {}) }
-      data.notify?.(`Connector: ${event.name ?? event.owner} is now the owner of the bot`)
+      data.onAccess?.()
       return true
     case "pair.request":
-      data.notify?.(`Connector: ${event.name ?? "someone"} asks to use Amira in chat (code ${event.code})`)
+      data.onAccess?.()
       return true
     default:
       return true

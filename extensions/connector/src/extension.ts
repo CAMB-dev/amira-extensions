@@ -125,7 +125,7 @@ export function connectorExtension(api: ExtensionAPI, overrides: ConnectorExtens
         : snap.configured && !snap.config?.owner && !snap.running
           ? { banner: { kind: "start" as const } }
           : {}),
-      notify: (text) => api.notify(text),
+      onAccess: () => void poller.refresh(),
       onResetup: () => void setup(ctx),
     }
     if (
