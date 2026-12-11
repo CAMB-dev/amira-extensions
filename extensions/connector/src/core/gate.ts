@@ -26,6 +26,12 @@ export interface Gate {
 
 /** Messages older than hub start minus this are from while the hub was offline. */
 export const STALE_GRACE_MS = 120_000
+/**
+ * Messages this old when they arrive were redelivered after the connection was down (the hub
+ * kept running). Wider than STALE_GRACE_MS: it compares Feishu's clock with ours on every
+ * message, not only around start, so a few minutes of clock skew must not make everything stale.
+ */
+export const LATE_GRACE_MS = 10 * 60_000
 export const CLAIM_TTL_MS = 60 * 60_000
 export const PAIR_TTL_MS = 60 * 60_000
 export const PAIR_REPEAT_MS = 10 * 60_000
@@ -37,7 +43,7 @@ export interface GateOptions {
   config: ConfigSource
   /** The bot itself, by platform: its own messages are never recorded. */
   botIdentities?: () => Identity[]
-  /** When the hub started; messages from before it (minus a grace) are stale. */
+  /** When the hub started; messages from before it, or arriving late, are stale (minus a grace). */
   startedAt: number
   clock?: Clock
 }
@@ -126,7 +132,10 @@ export class ConnectorGate implements Gate {
     const group = e.chatType === "group"
     const record = group || allowed
 
-    if (e.at < this.opts.startedAt - STALE_GRACE_MS) return { record, respond: false, reason: "stale" }
+    // From before the hub started, or redelivered after a reconnect (a laptop that slept with the
+    // hub running): either way the sender was not answered at the time.
+    if (e.at < this.opts.startedAt - STALE_GRACE_MS || e.at < this.clock.now() - LATE_GRACE_MS)
+      return { record, respond: false, reason: "stale" }
 
     const chat = chatOf(e.thread)
     const policy = this.policyFor(chat, e.chatType)

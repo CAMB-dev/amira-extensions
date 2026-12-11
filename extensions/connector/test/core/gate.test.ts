@@ -4,6 +4,7 @@ import type { PendingApproval } from "../../src/core/approvals.ts"
 import {
   CLAIM_TTL_MS,
   ConnectorGate,
+  LATE_GRACE_MS,
   MAX_CLAIM_ATTEMPTS,
   MAX_PENDING_PAIRS,
   makeClaimCode,
@@ -104,6 +105,17 @@ describe("gate policy table", () => {
     expect(gate.onMessage(e, false)).toEqual({ record: true, respond: false, reason: "stale" })
     const fresh = fake.group("g", ALICE, "x", { mention: true, at: clock.now() - STALE_GRACE_MS + 1000 })
     expect(gate.onMessage(fresh, false).respond).toBe(true)
+  })
+
+  test("a message redelivered long after it was sent (reconnect after sleep) is stale", async () => {
+    const { fake, gate, clock } = setup()
+    const sent = clock.now() + 60_000
+    await clock.advance(60 * 60_000)
+    const late = fake.group("g", ALICE, "clean the build dir", { mention: true, at: sent })
+    expect(gate.onMessage(late, false)).toEqual({ record: true, respond: false, reason: "stale" })
+    // A few minutes behind (clock skew, a slow delivery) still counts as live.
+    const live = fake.group("g", ALICE, "x", { mention: true, at: clock.now() - LATE_GRACE_MS + 1000 })
+    expect(gate.onMessage(live, false).respond).toBe(true)
   })
 
   test("muted threads and chats only record", () => {
