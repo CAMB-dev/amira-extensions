@@ -1,0 +1,31 @@
+{
+  "_source": "Constructed from the im.message.receive_v1 docs (open.feishu.cn/document/server-docs/im-v1/message/events/receive) and node-sdk 1.77.0 types; replace with a de-identified live payload after the live checklist (spec 17.4).",
+  "schema": "2.0",
+  "header": {
+    "event_id": "ev_grp_4",
+    "event_type": "im.message.receive_v1",
+    "create_time": "1765440000000",
+    "token": "",
+    "app_id": "cli_0123456789abcdef",
+    "tenant_key": "tenant_x"
+  },
+  "event": {
+    "sender": {
+      "sender_id": {
+        "open_id": "ou_bob",
+        "union_id": "on_bob",
+        "user_id": null
+      },
+      "sender_type": "user",
+      "tenant_key": "tenant_x"
+    },
+    "message": {
+      "message_id": "om_grp_4",
+      "chat_id": "oc_group",
+      "chat_type": "group",
+      "message_type": "image",
+      "content": "{\"image_key\": \"img_v3_x\"}",
+      "create_time": "1765440004000"
+    }
+  }
+}

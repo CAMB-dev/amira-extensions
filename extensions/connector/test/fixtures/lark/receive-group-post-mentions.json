@@ -1,0 +1,47 @@
+{
+  "_source": "Constructed from the im.message.receive_v1 docs (open.feishu.cn/document/server-docs/im-v1/message/events/receive) and node-sdk 1.77.0 types; replace with a de-identified live payload after the live checklist (spec 17.4).",
+  "schema": "2.0",
+  "header": {
+    "event_id": "ev_grp_2",
+    "event_type": "im.message.receive_v1",
+    "create_time": "1765440000000",
+    "token": "",
+    "app_id": "cli_0123456789abcdef",
+    "tenant_key": "tenant_x"
+  },
+  "event": {
+    "sender": {
+      "sender_id": {
+        "open_id": "ou_alice",
+        "union_id": "on_alice",
+        "user_id": null
+      },
+      "sender_type": "user",
+      "tenant_key": "tenant_x"
+    },
+    "message": {
+      "message_id": "om_grp_2",
+      "chat_id": "oc_group",
+      "chat_type": "group",
+      "message_type": "post",
+      "create_time": "1765440002000",
+      "content": "{\"title\": \"Deploy\", \"content\": [[{\"tag\": \"at\", \"user_id\": \"@_user_10\", \"user_name\": \"Zed\"}, {\"tag\": \"text\", \"text\": \" and \"}, {\"tag\": \"at\", \"user_id\": \"@_user_1\", \"user_name\": \"Amira\"}, {\"tag\": \"text\", \"text\": \" check this, \"}, {\"tag\": \"at\", \"user_id\": \"@_all\", \"user_name\": \"\\u6240\\u6709\\u4eba\"}], [{\"tag\": \"code_block\", \"language\": \"bash\", \"text\": \"bun test\\n  --watch\"}]]}",
+      "mentions": [
+        {
+          "key": "@_user_1",
+          "id": {
+            "open_id": "ou_bot"
+          },
+          "name": "Amira"
+        },
+        {
+          "key": "@_user_10",
+          "id": {
+            "open_id": "ou_zed"
+          },
+          "name": "Zed"
+        }
+      ]
+    }
+  }
+}
