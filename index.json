@@ -225,6 +225,16 @@
       "engines": { "amira": "^0.1.45" },
       "tags": ["latex", "math", "katex", "markdown"],
       "homepage": "https://github.com/CAMB-dev/amira-extensions/tree/main/extensions/latex"
+    },
+    {
+      "name": "connector",
+      "description": "Use Amira from chat platforms (Feishu/Lark first): a background hub holds the bot connection and runs one Amira session per chat thread; set up with a scan-to-create QR code and manage it with /connector",
+      "version": "0.1.0",
+      "status": "experimental",
+      "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/connector" },
+      "engines": { "amira": "^0.1.73" },
+      "tags": ["experimental", "connector", "chat", "feishu", "lark", "bot"],
+      "homepage": "https://github.com/CAMB-dev/amira-extensions/tree/main/extensions/connector"
     }
   ]
 }
