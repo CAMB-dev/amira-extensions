@@ -1,31 +1,24 @@
 /**
- * INTEGRATION POINT (spec §19): turns builder A's createConnector / RpcPool and builder B's
- * createLarkAdapter / checkLarkApp into the hub's injected factories. The modules are loaded at
- * run time by computed specifier, so the hub typechecks and tests without them; the adaptation
- * below follows the spec's names (§5.2, §12, §19) and is tolerant of small shape differences.
- * Finalize against A's and B's merged code (see the builder C report).
+ * INTEGRATION POINT (spec §19): turns the core's createConnector / RpcPool / stores and the lark
+ * adapter's createLarkAdapter / checkLarkApp into the hub's injected factories.
+ *
+ * Every module is imported lazily (typed dynamic imports), so loading this file never pulls in
+ * the Feishu SDK: `command.ts` (and through it the TUI extension) imports wiring.ts, and spec §1.1
+ * forbids the TUI from loading adapters/lark/index.ts. Only `createAdapter` loads it, inside the hub.
  */
+import type { Connector } from "../core/connector.ts"
+import type { ThreadInfo } from "../core/router.ts"
+import { isDmThread } from "../core/thread-ref.ts"
 import type { PlatformAdapter, ThreadRef } from "../core/types.ts"
+import type { SessionBackend } from "../sessions/backend.ts"
+import type { ConfigSource } from "../store/config.ts"
 import type { ConnectorConfig } from "../store/schema.ts"
 import type { HubConnector, HubConnectorDeps, HubOptions, HubSessionBackend } from "./daemon.ts"
 import type { HubLogger } from "./log.ts"
-import type { ConnectionTestResult, HubTailEntry, HubThreadInfo, ThreadState } from "./results.ts"
+import type { ConnectionTestResult, HubThreadInfo } from "./results.ts"
 import type { LarkCredentials } from "./store.ts"
 
-const LARK_ADAPTER = "../adapters/lark/index.ts"
-const LARK_AUTH = "../adapters/lark/auth.ts"
-const RPC_POOL = "../sessions/rpc-pool.ts"
-const CONNECTOR = "../core/connector.ts"
-const STORE_CONFIG = "../store/config.ts"
-const STORE_THREADS = "../store/threads.ts"
-const STORE_CHAT_LOG = "../store/chat-log.ts"
-const STORE_PATHS = "../store/paths.ts"
-
-// biome-ignore lint/suspicious/noExplicitAny: modules of other builders, adapted structurally.
-type Any = any
-const load = (spec: string): Promise<Any> => import(/* @vite-ignore */ new URL(spec, import.meta.url).href)
-
-/** A's Logger is `info(msg, fields)`; the hub's carries a scope. */
+/** The core's Logger is `info(msg, fields)`; the hub's carries a scope. */
 export function scopedLogger(log: HubLogger, scope: string) {
   return {
     info: (msg: string, fields?: Record<string, unknown>) => log.info(scope, msg, fields),
@@ -34,64 +27,47 @@ export function scopedLogger(log: HubLogger, scope: string) {
   }
 }
 
-/** A live config other modules read through `current()` (A's ConfigSource shape). */
+/** A live config the pool reads through `current()`; the hub pushes every change into it. */
 export function configHolder(initial: ConnectorConfig) {
   let config = initial
-  const listeners = new Set<(c: ConnectorConfig) => void>()
   return {
     current: () => config,
     set(next: ConnectorConfig) {
       config = next
-      for (const fn of listeners) fn(next)
-    },
-    onChange(fn: (c: ConnectorConfig) => void) {
-      listeners.add(fn)
-      return () => listeners.delete(fn)
     },
   }
 }
 
-function threadState(t: Any): ThreadState {
-  if (t.state === "working" || t.state === "idle" || t.state === "blocked" || t.state === "released")
-    return t.state
-  if (t.blocked || t.pendingApproval) return "blocked"
-  if (t.busy) return "working"
-  return t.active === false || t.pid === undefined ? "released" : "idle"
-}
-
-/** Maps whatever A's router.list() returns onto HubThreadInfo. */
-export function toThreadInfo(t: Any): HubThreadInfo {
+export function toThreadInfo(t: ThreadInfo): HubThreadInfo {
   return {
-    thread: String(t.thread),
-    chat: String(t.chat ?? String(t.thread).split(":").slice(0, 3).join(":")),
-    ...(t.chatName ? { chatName: String(t.chatName) } : {}),
-    ...(t.chatType ? { chatType: t.chatType } : {}),
-    ...(t.title ? { title: String(t.title) } : {}),
-    state: threadState(t),
-    cwd: String(t.cwd ?? ""),
-    ...(t.sessionId ? { sessionId: String(t.sessionId) } : {}),
-    lastActiveAt: Number(t.lastActiveAt ?? t.lastTurnAt ?? t.createdAt ?? 0),
+    thread: t.thread,
+    chat: t.chat,
+    ...(t.chatName ? { chatName: t.chatName } : {}),
+    chatType: isDmThread(t.thread) ? "dm" : "group",
+    ...(t.title ? { title: t.title } : {}),
+    state: t.state,
+    cwd: t.cwd,
+    ...(t.sessionId ? { sessionId: t.sessionId } : {}),
+    lastActiveAt: t.lastActiveAt,
     ...(t.muted ? { muted: true } : {}),
   }
 }
 
 /**
- * Adapts A's Connector (core/connector.ts): {onInbound, router, gate, status(), threads(),
- * tail(), mute(), close()}. `source` is A's FileConfigSource, reloaded when the hub changes the file.
+ * Adapts the core Connector to the hub. `source` is the core's FileConfigSource: the hub writes
+ * config.json itself (config.patch, pairing, bot identity) and then has the core re-read it.
  */
-export function adaptConnector(c: Any, holder: ReturnType<typeof configHolder>, source?: Any): HubConnector {
-  const router = c.router ?? {}
-  const gate = c.gate
-  const known = (thread: ThreadRef) =>
-    typeof c.threads !== "function" || c.threads().some((t: Any) => t.thread === thread)
-  const op = (name: "stop" | "release" | "reset") =>
-    typeof router[name] === "function"
-      ? async (thread: ThreadRef) => {
-          if (!known(thread)) return false
-          await router[name](thread)
-          return true
-        }
-      : undefined
+export function adaptConnector(
+  c: Connector,
+  holder: ReturnType<typeof configHolder>,
+  source?: Pick<ConfigSource, "current"> & { reload?(): unknown },
+): HubConnector {
+  const known = (thread: ThreadRef) => c.threads().some((t) => t.thread === thread)
+  const op = (name: "stop" | "release" | "reset") => async (thread: ThreadRef) => {
+    if (!known(thread)) return false
+    await c.router[name](thread)
+    return true
+  }
   return {
     onInbound: (event) => c.onInbound(event),
     updateConfig: (config) => {
@@ -101,35 +77,26 @@ export function adaptConnector(c: Any, holder: ReturnType<typeof configHolder>, 
       } catch {}
     },
     status: () => {
-      const s = c.status?.() ?? {}
-      return {
-        ...(s.sessions ? { sessions: s.sessions } : {}),
-        ...(typeof s.pendingApprovals === "number" ? { pendingApprovals: s.pendingApprovals } : {}),
-        ...(s.collect ? { collect: s.collect } : {}),
-      }
+      const s = c.status()
+      return { sessions: s.sessions, pendingApprovals: s.pendingApprovals, collect: s.collect }
     },
-    threads: typeof c.threads === "function" ? () => c.threads().map(toThreadInfo) : undefined,
+    threads: () => c.threads().map(toThreadInfo),
     stopThread: op("stop"),
     releaseThread: op("release"),
     resetThread: op("reset"),
-    muteThread: typeof c.mute === "function" ? (t, muted) => c.mute(t, muted) : undefined,
-    tail:
-      typeof c.tail === "function"
-        ? (t, limit) => (known(t) ? (c.tail(t, limit) as HubTailEntry[]) : undefined)
-        : undefined,
-    createClaim: gate?.createClaim ? () => gate.createClaim() : undefined,
-    restoreClaim: gate?.restoreClaim ? (hash, expiresAt) => gate.restoreClaim(hash, expiresAt) : undefined,
-    close: async () => {
-      await c.close?.()
-    },
+    muteThread: (t, muted) => c.mute(t, muted),
+    tail: (t, limit) => (known(t) ? c.tail(t, limit) : undefined),
+    createClaim: () => c.gate.createClaim(),
+    restoreClaim: (hash, expiresAt) => c.gate.restoreClaim(hash, expiresAt),
+    close: () => c.close(),
   }
 }
 
 export interface WiringContext {
   amiraArgv: string[]
   env?: Record<string, string | undefined>
-  /** Extra RpcPool options (tests: env for a fake child, reapIntervalMs). */
-  pool?: Record<string, unknown>
+  /** Extra RpcPool options (tests: env for a fake child, reapIntervalMs, startupTimeoutMs). */
+  pool?: { env?: Record<string, string | undefined>; reapIntervalMs?: number; startupTimeoutMs?: number }
 }
 
 export function defaultHubFactories(
@@ -138,18 +105,18 @@ export function defaultHubFactories(
   let holder: ReturnType<typeof configHolder> | undefined
   return {
     async createAdapter({ credentials, log }): Promise<PlatformAdapter> {
-      const mod = await load(LARK_ADAPTER)
-      // B's LarkLog is (level, msg, fields).
-      return mod.createLarkAdapter({
-        ...credentials,
-        log: (level: "debug" | "info" | "warn" | "error", msg: string, fields?: Record<string, unknown>) =>
-          log.log(level, "lark", msg, fields),
+      const { createLarkAdapter } = await import("../adapters/lark/index.ts")
+      return createLarkAdapter({
+        appId: credentials.appId,
+        appSecret: credentials.appSecret,
+        brand: credentials.brand,
+        log: (level, msg, fields) => log.log(level, "lark", msg, fields),
       })
     },
     async createBackend({ config, log }): Promise<HubSessionBackend> {
       holder ??= configHolder(config)
       const h = holder
-      const { RpcPool } = await load(RPC_POOL)
+      const { RpcPool } = await import("../sessions/rpc-pool.ts")
       return new RpcPool({
         amiraArgv: ctx.amiraArgv,
         maxChildren: () => h.current().sessions.maxChildren,
@@ -169,16 +136,17 @@ export function defaultHubFactories(
         { FileChatLog },
         { connectorPaths },
       ] = await Promise.all([
-        load(CONNECTOR),
-        load(STORE_CONFIG),
-        load(STORE_THREADS),
-        load(STORE_CHAT_LOG),
-        load(STORE_PATHS),
+        import("../core/connector.ts"),
+        import("../store/config.ts"),
+        import("../store/threads.ts"),
+        import("../store/chat-log.ts"),
+        import("../store/paths.ts"),
       ])
       const source = new FileConfigSource(deps.home, deps.config)
       const connector = createConnector({
         adapter: deps.adapter,
-        backend: deps.backend,
+        // createBackend above made it: the hub only knows it as something it can close.
+        backend: deps.backend as SessionBackend,
         config: source,
         store: {
           threads: new ThreadStore(connectorPaths(deps.home).threads),
@@ -192,7 +160,7 @@ export function defaultHubFactories(
       return adaptConnector(connector, holder, source)
     },
     async testConnection(credentials: LarkCredentials, signal: AbortSignal): Promise<ConnectionTestResult> {
-      const { checkLarkApp } = await load(LARK_AUTH)
+      const { checkLarkApp } = await import("../adapters/lark/auth.ts")
       const check = await checkLarkApp(credentials, { signal })
       return check.ok
         ? { ok: true, bot: { name: check.bot.name, openId: check.bot.openId } }

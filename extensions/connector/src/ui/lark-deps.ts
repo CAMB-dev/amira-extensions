@@ -5,6 +5,8 @@
  * so `/connector` costs nothing until setup runs, and tests inject fakes.
  */
 
+import type { RegistrationStart as RegistrationStartB } from "../adapters/lark/register.ts"
+
 export type LarkBrand = "feishu" | "lark"
 
 /** B's RegistrationStart: deviceCode/userCode/url/expiresAt/intervalMs, plus host bookkeeping. */
@@ -14,7 +16,6 @@ export interface RegistrationStart {
   url: string
   expiresAt: number
   intervalMs: number
-  [extra: string]: unknown
 }
 export type RegistrationPoll =
   | { state: "pending" }
@@ -64,26 +65,24 @@ export interface LarkSetupDeps {
   renderQr(text: string, caps: QrCaps, prefer?: QrStyle): QrRender
 }
 
-// Computed specifiers: B's modules are resolved at run time, so this package typechecks on its own.
-const REGISTER = "../adapters/lark/register.ts"
-const AUTH = "../adapters/lark/auth.ts"
-const QR = "../qr/render.ts"
-
 let cached: Promise<LarkSetupDeps> | undefined
 
+/** Loads the setup modules on first use (typed dynamic imports, so tsc checks the shapes above). */
 export function loadLarkSetupDeps(): Promise<LarkSetupDeps> {
-  cached ??= (async () => {
+  cached ??= (async (): Promise<LarkSetupDeps> => {
     const [register, auth, qr] = await Promise.all([
-      import(/* @vite-ignore */ new URL(REGISTER, import.meta.url).href),
-      import(/* @vite-ignore */ new URL(AUTH, import.meta.url).href),
-      import(/* @vite-ignore */ new URL(QR, import.meta.url).href),
+      import("../adapters/lark/register.ts"),
+      import("../adapters/lark/auth.ts"),
+      import("../qr/render.ts"),
     ])
     return {
-      beginRegistration: register.beginRegistration,
-      waitForRegistration: register.waitForRegistration,
+      // A start only ever comes from beginRegistration, so it carries B's host bookkeeping too.
+      beginRegistration: (opts) => register.beginRegistration(opts),
+      waitForRegistration: (start, opts) =>
+        register.waitForRegistration(start as unknown as RegistrationStartB, opts),
       checkLarkApp: auth.checkLarkApp,
       renderQr: qr.renderQr,
-    } as LarkSetupDeps
+    }
   })()
   cached.catch(() => {
     cached = undefined
