@@ -271,6 +271,66 @@ test("threads keys need a running hub and a selection; Enter opens recent activi
   expect(d.notice?.text).toContain("Start the hub")
 })
 
+test("a thread page claims the input for that thread; other pages and a stopped hub leave it hidden", async () => {
+  const view = createManageView()
+  const d = data()
+  const control = d.control as FakeControl
+  control.snap = snapshot({ threads: THREADS })
+  const v = new FakeView()
+  d.view = v
+  // The tab pages never claim the input, so the host hides it under them.
+  for (const key of ["overview", "threads", "response", "access", "logs"]) {
+    view.onEvent?.({ type: "tab", id: "tabs", key }, d, v)
+    expect(v.input).toBeUndefined()
+  }
+  view.onEvent?.({ type: "key", key: "l" }, d, v)
+  expect(v.pages.at(-1)?.title).toBe("Hub log")
+  expect(v.input).toBeUndefined()
+  v.popPage()
+
+  view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
+  await tick(5)
+  const input = v.input!
+  expect(input.placeholder).toBe("Message this thread's session (not posted in the chat)")
+  expect(input.hint).toBe("thread Clean the build")
+  expect(input.history).toBeUndefined()
+  expect(input.completions).toBeUndefined()
+  const page = v.pages.at(-1)!.data as { entries: unknown[] }
+  await input.submit("run the tests")
+  expect(control.calls).toContain(`send ${THREADS[0]!.thread} run the tests`)
+  // The page reloads its activity, so the sent text shows at once.
+  expect(textOf(manageViewUi(d, { now: 0, page: { data: page } }))).toContain("Local terminal: run the tests")
+
+  // A failed send rejects, so the host reports it and puts the text back.
+  control.sendError = new Error("This thread is muted; unmute it (m) first")
+  await expect(input.submit("again")).rejects.toThrow("muted")
+
+  // Back at the root the claim is gone (the host restores the root's: none).
+  v.popPage()
+  expect(v.input).toBeUndefined()
+  view.onClose?.(d)
+  expect(d.tailTimer).toBeUndefined()
+
+  // With the hub stopped the page is read-only: no claim.
+  const stopped = data({ snap: snapshot({ running: false, status: undefined, threads: THREADS }) })
+  const v2 = new FakeView()
+  view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, stopped, v2)
+  await tick(5)
+  expect(v2.pages).toHaveLength(1)
+  expect(v2.input).toBeUndefined()
+})
+
+test("a host without setInput (API before 0.1.74) still opens the thread page", async () => {
+  const view = createManageView()
+  const d = data()
+  const v = new FakeView() as FakeView & { setInput?: unknown }
+  Object.defineProperty(v, "setInput", { value: undefined })
+  view.onEvent?.({ type: "activate", id: "threads", key: THREADS[0]!.thread }, d, v)
+  await tick(5)
+  expect(v.pages[0]?.title).toBe("Clean the build")
+  view.onClose?.(d)
+})
+
 test("Response c sets a group's workspace through a view prompt; a missing directory is refused", async () => {
   const view = createManageView()
   const d = data()

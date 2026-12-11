@@ -11,6 +11,7 @@ import type {
   UiNode,
   UiTreeItem,
   ViewDefinition,
+  ViewInput,
   ViewLine,
   ViewSegment,
 } from "@amira/api"
@@ -69,6 +70,9 @@ export interface ManageData {
   onAccess?: () => void
   /** hub.log lines read on open that the watch ring may send again. */
   replay?: LogEntry[]
+  /** The page on screen (undefined at the root); a thread page reloads its tail while shown. */
+  page?: ManagePage
+  tailTimer?: ReturnType<typeof setInterval>
 }
 
 export type ManagePage =
@@ -781,22 +785,66 @@ function selectedThread(data: ManageData): HubThreadInfo | undefined {
   return data.snap.threads.find((t) => t.thread === key)
 }
 
+const TAIL_POLL_MS = 2000
+
+/** Re-reads a thread page's activity; redraws only when it changed. */
+async function reloadTail(data: ManageData, page: Extract<ManagePage, { kind: "tail" }>): Promise<void> {
+  if (!data.snap.running || page.error) return
+  try {
+    const entries = await data.control.tail(page.thread)
+    const last = (list: HubTailEntry[]) => list.at(-1)
+    if (entries.length === page.entries.length && last(entries)?.at === last(page.entries)?.at) return
+    page.entries = entries
+    data.view?.requestRender()
+  } catch {}
+}
+
+function stopTailPolling(data: ManageData): void {
+  if (data.tailTimer) clearInterval(data.tailTimer)
+  data.tailTimer = undefined
+}
+
+/**
+ * What the input below a thread page does (API 0.1.74 ViewControl.setInput): text goes to the
+ * thread's Amira session through the hub, as the owner at this terminal. It is not posted in the
+ * chat; the session's reply streams to the chat as usual.
+ */
+export function threadInput(data: ManageData, page: Extract<ManagePage, { kind: "tail" }>): ViewInput {
+  const name = page.title.length > 40 ? `${page.title.slice(0, 39)}…` : page.title
+  return {
+    placeholder: "Message this thread's session (not posted in the chat)",
+    hint: `thread ${name}`,
+    async submit(text) {
+      await data.control.send(page.thread, text)
+      await reloadTail(data, page)
+    },
+  }
+}
+
 async function openTail(data: ManageData, thread: HubThreadInfo, view: UiControl): Promise<void> {
   const title = thread.title ?? thread.chatName ?? "Thread"
   try {
     const entries = data.snap.running ? await data.control.tail(thread.thread) : []
-    view.pushPage({
+    const page = {
+      kind: "tail",
+      thread: thread.thread,
       title,
-      data: {
-        kind: "tail",
-        thread: thread.thread,
-        title,
-        entries,
-        ...(data.snap.running
-          ? {}
-          : { error: "The hub is stopped; recent activity is kept only while it runs." }),
-      } satisfies ManagePage,
-    })
+      entries,
+      ...(data.snap.running
+        ? {}
+        : { error: "The hub is stopped; recent activity is kept only while it runs." }),
+    } satisfies ManagePage
+    view.pushPage({ title, data: page })
+    data.page = page
+    if (!data.snap.running) return
+    // Older hosts (API < 0.1.74) have no setInput: the page stays read-only there.
+    view.setInput?.(threadInput(data, page))
+    stopTailPolling(data)
+    data.tailTimer = setInterval(() => {
+      if (data.page !== page) stopTailPolling(data)
+      else void reloadTail(data, page)
+    }, TAIL_POLL_MS)
+    data.tailTimer.unref?.()
   } catch (error) {
     view.pushPage({
       title,
@@ -1000,7 +1048,8 @@ export function createManageView(): ViewDefinition<ManageData> {
     kind: MANAGE_VIEW,
     title: (data) => `Connector · ${platformLabel(data.snap)}`,
     titleAside: (data) => (data.snap.running ? "hub running" : "hub stopped"),
-    // Tab moves between the tab bar and the tab's tree; F6 reaches the input.
+    // Tab moves between the tab bar and the tab's tree. The input is hidden under these pages
+    // except a thread page, which claims it for that thread's session (threadInput).
     needsTab: true,
     follow: false,
     // Each tab lists its own keys in a hint line; empty labels keep the footer short.
@@ -1016,10 +1065,15 @@ export function createManageView(): ViewDefinition<ManageData> {
     },
     onClose(data) {
       data.watchAbort?.abort()
+      stopTailPolling(data)
+      data.page = undefined
       data.view = undefined
     },
     scrollKey: (data) => data.tab,
-    ui: (data, ctx) => manageViewUi(data, ctx),
+    ui: (data, ctx) => {
+      data.page = ctx.page?.data as ManagePage | undefined
+      return manageViewUi(data, ctx)
+    },
     onEvent(event: UiEvent, data, view) {
       if (event.type === "tab" && event.id === "tabs") {
         data.tab = event.key as ManageTab

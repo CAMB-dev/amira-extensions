@@ -41,7 +41,8 @@ does not lose the app; run `/connector` again to finish.
 ## Managing (TUI)
 
 `/connector` (once set up) opens a full-screen manager with five tabs. Tab moves between the tab
-bar and the list; F6 reaches the input.
+bar and the list. The manager's pages hide Amira's input, so nothing typed there reaches your main
+conversation; Esc or `q` closes the manager and brings the input back.
 
 | Tab      | Shows                                                                                            | Keys                                                                                                                      |
 | -------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -50,6 +51,13 @@ bar and the list; F6 reaches the input.
 | Response | DM and group policies, what chat shows, per-group overrides and workspaces                       | Enter choose · `c` set a group's workspace · `.` use the current directory                                                |
 | Access   | owner, allowlist and approvers, pairing requests                                                 | `a` add · `d` remove · `p` toggle approver · `o` claim code · on a request `y` approve, `p` approve as approver, `n` deny |
 | Logs     | hub log lines as they arrive                                                                     | `f` only warnings and errors                                                                                              |
+
+**Talking to a thread from the terminal.** Enter on a thread opens its recent activity, which
+updates while it is open. While the hub runs, the input under that page belongs to the thread (its
+border reads `→ thread <title>`): what you send goes to that thread's Amira session as the owner
+at this terminal, and steers the turn when one is running. It is not posted in the chat; the
+session's reply streams to the chat as usual. A muted thread refuses it until you unmute it.
+This needs Amira with extension API 0.1.74 or later; older versions show the page read-only.
 
 Credentials are not edited in the manager (its prompts cannot mask input): `u` closes it and runs
 setup again. `/connector start|stop|restart|status|logs|setup [feishu|lark]|pair <code>` do the same
