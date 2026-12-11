@@ -265,6 +265,18 @@ function threadBadge(t: HubThreadInfo): ViewSegment {
   }
 }
 
+/** A directory short enough for a row's aside, which otherwise crowds out the row itself. */
+export function shortPath(dir: string, max = 32): string {
+  if (dir.length <= max) return dir
+  const sep = dir.includes("\\") ? "\\" : "/"
+  const parts = dir.split(/[\\/]/).filter(Boolean)
+  let tail = parts.pop() ?? dir
+  while (parts.length && tail.length + parts[parts.length - 1]!.length + 3 <= max)
+    tail = `${parts.pop()}${sep}${tail}`
+  const short = `…${sep}${tail}`
+  return short.length <= max ? short : `…${tail.slice(-(max - 1))}`
+}
+
 export function threadTree(threads: HubThreadInfo[]): UiTreeItem[] {
   const chats = new Map<string, HubThreadInfo[]>()
   for (const t of [...threads].sort((a, b) => b.lastActiveAt - a.lastActiveAt)) {
@@ -286,7 +298,7 @@ export function threadTree(threads: HubThreadInfo[]): UiTreeItem[] {
           plain(` ${t.title ?? (dm ? "Direct message" : "Thread")}`),
           ...(t.muted ? [muted(" · muted")] : []),
         ],
-        aside: [muted(t.cwd)],
+        aside: [muted(shortPath(t.cwd))],
       })),
     }
   })
@@ -389,7 +401,7 @@ function responseTab(data: ManageData): UiNode {
         return {
           key: `chat|${key}`,
           row: [plain(name)],
-          aside: [muted(`${presetLabel(chat?.policy)}${chat?.cwd ? ` · ${chat.cwd}` : ""}`)],
+          aside: [muted(`${presetLabel(chat?.policy)}${chat?.cwd ? ` · ${shortPath(chat.cwd)}` : ""}`)],
           children: policyChildren(`chat:${key}`, chat?.policy, GROUP_PRESETS, true),
         }
       }),

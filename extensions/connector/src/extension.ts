@@ -7,7 +7,7 @@ import type { CommandCandidate, CommandContext, ExtensionAPI } from "@amira/api"
 import { formatStatus } from "./command.ts"
 import { secureDir } from "./hub/store.ts"
 import { ConnectorControl } from "./ui/control.ts"
-import { loadLarkSetupDeps } from "./ui/lark-deps.ts"
+import { type LarkSetupDeps, loadLarkSetupDeps } from "./ui/lark-deps.ts"
 import {
   type Banner,
   createManageView,
@@ -61,20 +61,33 @@ const SUBCOMMANDS: CommandCandidate[] = [
   { value: "logs", description: "Open the hub log" },
 ]
 
+/** What a local harness may swap out: the Feishu setup calls and how the hub is started. */
+export interface ConnectorExtensionOverrides {
+  lark?: () => Promise<LarkSetupDeps>
+  /** The command line that starts `amira` (the hub runs as `<argv> connector serve --detached`). */
+  amiraArgv?: string[]
+}
+
 export default function connector(api: ExtensionAPI): void {
+  connectorExtension(api)
+}
+
+export function connectorExtension(api: ExtensionAPI, overrides: ConnectorExtensionOverrides = {}): void {
   if (process.env.AMIRA_CONNECTOR_CHILD) return // a chat session run by the hub
   if (api.frontend !== "tui") return // print / rpc / server: nothing to show
+  const lark = overrides.lark ?? loadLarkSetupDeps
 
   const settings = api.settings.declare({ fields: SETTINGS_FIELDS })
   const control = new ConnectorControl({
     home: api.home,
     cwd: api.cwd,
     run: (argv, options) => api.runCommand(argv, options),
+    ...(overrides.amiraArgv ? { amiraArgv: overrides.amiraArgv } : {}),
     async testDirect() {
       const { readConfig, resolveLarkCredentials } = await import("./hub/store.ts")
       const creds = resolveLarkCredentials(api.home, process.env, readConfig(api.home))
       if (!creds) return { ok: false, message: "No credentials are configured" }
-      const check = await (await loadLarkSetupDeps()).checkLarkApp(creds)
+      const check = await (await lark()).checkLarkApp(creds)
       return check.ok
         ? { ok: true, bot: { name: check.bot.name, openId: check.bot.openId } }
         : { ok: false, message: check.message, consoleUrl: check.consoleUrl }
@@ -139,7 +152,7 @@ export default function connector(api: ExtensionAPI): void {
       home: api.home,
       cwd: api.cwd,
       run: (argv, options) => api.runCommand(argv, options),
-      lark: loadLarkSetupDeps,
+      lark,
       control,
       secure: () => secureDir(api.home, (argv, options) => api.runCommand(argv, options)),
       openManage: (banner) => void openManage(ctx, "overview", banner),

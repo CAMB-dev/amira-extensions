@@ -134,3 +134,31 @@ test("theme: light only when settings say so; auto and unknown are dark", () => 
   expect(isDarkTheme({ theme: "light", themeVariant: "dark" })).toBe(true)
   expect(isDarkTheme({ theme: "light" }, { dark: true })).toBe(true)
 })
+
+// The real renderer with the group-message addon (the default choice): a v8-v9 code, 27 lines tall.
+const ADDON_URL =
+  "https://open.feishu.cn/page/launcher?user_code=QWER-TYUI&from=sdk&tp=sdk&source=node-sdk%2Famira&addons=H4sIAAAAAAAACqtWKk7OL0gtVrKqVipJzUvMK1GyilbKzLXKTS0uTkxP1Usvyi8tiM8tTleKra0FAOm7f1cuAAAA"
+
+test("a wide but short view puts the real code beside the text instead of dropping it", async () => {
+  const { renderQr } = await import("../../src/qr/render.ts")
+  const d = data({ renderQr, start: { ...data().start!, url: ADDON_URL } })
+  // 110×40 terminal: the fullscreen view gets about 108×36.
+  const node = qrViewUi(d, ctx(108, 36))
+  const code = qrText(node)
+  expect(code).toBeDefined()
+  const row = findNode(node, (n) => n.type === "row" && n.children.some((c) => c.node === code))
+  expect(row).toBeDefined()
+  expect(textOf(node)).toContain("Code: ABCD-EFGH")
+  // Roomy: stacked, as before.
+  const tall = qrViewUi(d, ctx(108, 50))
+  expect(
+    findNode(tall, (n) => n.type === "row" && n.children.some((c) => c.node === qrText(tall))),
+  ).toBeUndefined()
+  // Too short either way: only the link, with a size that would fit.
+  const short = qrViewUi(d, ctx(118, 24))
+  expect(qrText(short)).toBeUndefined()
+  const m = textOf(short).match(/Enlarge the terminal to (\d+)×(\d+)/)
+  expect(m).not.toBeNull()
+  expect(Number(m![2])).toBeGreaterThan(30)
+  expect(textOf(short)).toContain(ADDON_URL.slice(0, 40))
+})

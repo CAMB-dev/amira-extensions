@@ -34,6 +34,9 @@ export interface QrViewData {
   controller?: QrController
 }
 
+/** Narrowest text column beside the code. */
+const SIDE_MIN = 30
+
 export const brandName = (brand: LarkBrand) => (brand === "lark" ? "Lark" : "Feishu")
 
 function countdown(ms: number): string {
@@ -90,63 +93,17 @@ export function qrViewUi(
   const innerHeight = Math.max(4, ctx.height - 2)
   if (data.phase === "waiting" || data.phase === "requesting" || data.phase === "checking")
     ctx.requestRefresh?.(1000)
-  const info: ViewLine[] = []
-  let qr: { lines: string[]; cols: number; rows: number } | undefined
   const url = data.start?.url
-  if (url && (data.phase === "waiting" || data.phase === "checking")) {
-    const render = data.renderQr(
-      url,
-      {
-        width: innerWidth,
-        height: innerHeight,
-        darkBackground: data.dark,
-        ansi: false,
-        // ASCII glyph themes cannot draw half blocks either.
-        asciiOnly: data.asciiOnly || (ctx.glyphs?.rule !== undefined && ctx.glyphs.rule !== "─"),
-        invert: data.invert,
-      },
-      data.linkOnly ? "link" : data.prefer,
-    )
-    if (render.style !== "link") qr = render
-    else if (!data.linkOnly) {
-      const need = render.need ?? { width: render.cols, height: render.rows + 8 }
-      info.push({
-        kind: "warning",
-        text: `Enlarge the terminal to ${need.width + 4}×${need.height + 2} for the QR code, or press o to open the link.`,
-        wrap: true,
-      })
-    } else info.push({ kind: "muted", text: "QR code hidden (a shows it again).", wrap: true })
-  }
+  const base: ViewLine[] = []
   if (url) {
-    info.push({ kind: "muted", text: "Or open this link:" })
-    info.push({ kind: "accent", text: url, wrap: true })
-    if (data.start?.userCode) info.push({ kind: "muted", text: `Code: ${data.start.userCode}` })
+    base.push({ kind: "muted", text: "Or open this link:" })
+    base.push({ kind: "accent", text: url, wrap: true })
+    if (data.start?.userCode) base.push({ kind: "muted", text: `Code: ${data.start.userCode}` })
   }
-  info.push(statusLine(data, ctx.now))
+  base.push(statusLine(data, ctx.now))
   if (data.notice)
-    info.push({ kind: data.notice.tone === "muted" ? "muted" : data.notice.tone, text: data.notice.text })
+    base.push({ kind: data.notice.tone === "muted" ? "muted" : data.notice.tone, text: data.notice.text })
 
-  const children: { node: UiNode; size?: number }[] = []
-  // Info lines are indented two cells and may wrap; count wrapped rows to centre the block.
-  const infoWidth = Math.max(10, innerWidth - 3)
-  const infoRows = info.reduce(
-    (n, l) =>
-      n + ("wrap" in l && l.wrap && "text" in l ? Math.max(1, Math.ceil(l.text.length / infoWidth)) : 1),
-    0,
-  )
-  const block = (qr ? qr.rows + 1 : 0) + infoRows + 2
-  const top = Math.max(0, Math.floor((innerHeight - block) / 2))
-  if (top) children.push({ node: { type: "spacer" }, size: top })
-  if (qr) {
-    const pad = " ".repeat(Math.max(0, Math.floor((innerWidth - qr.cols) / 2)))
-    const lines: ViewLine[] = qr.lines.map((l) => ({
-      kind: "segments",
-      parts: [{ kind: "text", text: pad + l } satisfies ViewSegment],
-    }))
-    // No id on the QR text: an id would add a focus marker column and break the code.
-    children.push({ node: { type: "text", lines }, size: qr.rows })
-    if (innerHeight - qr.rows - infoRows >= 1) children.push({ node: { type: "spacer" }, size: 1 })
-  }
   // Buttons make the view selectable, so it takes keyboard focus from the input (and mouse clicks).
   const buttons: { id: string; label: string }[] = data.start
     ? [
@@ -166,15 +123,68 @@ export function qrViewUi(
           : []),
       ]
     : []
-  const row: { node: UiNode; size?: number }[] = [{ node: { type: "spacer" }, size: 2 }]
-  for (const b of buttons) {
-    row.push({
-      node: { type: "button", id: `qr-${b.id}`, key: b.id, label: b.label },
-      size: b.label.length + 4, // "› " focus marker + [label]
-    })
-    row.push({ node: { type: "spacer" }, size: 1 })
+  const buttonRows = buttons.length && innerWidth >= 40 ? 2 : 0
+
+  // Info lines are indented two cells and may wrap; count wrapped rows to size the layout.
+  const rowsAt = (lines: ViewLine[], width: number) =>
+    lines.reduce(
+      (n, l) =>
+        n + ("wrap" in l && l.wrap && "text" in l ? Math.max(1, Math.ceil(l.text.length / width)) : 1),
+      0,
+    )
+  // The code goes above the text when that fits, else beside it (a wide but short terminal: the
+  // group-message addon makes the code 27 lines tall), else only the link is shown.
+  let qr: { lines: string[]; cols: number; rows: number } | undefined
+  let side = false
+  let sideWidth = 0
+  const info: ViewLine[] = []
+  if (url && (data.phase === "waiting" || data.phase === "checking")) {
+    if (data.linkOnly) info.push({ kind: "muted", text: "QR code hidden (a shows it again).", wrap: true })
+    else {
+      const render = data.renderQr(
+        url,
+        {
+          width: innerWidth,
+          // Height is decided below from the real layout, not the renderer's fixed allowance.
+          height: Number.MAX_SAFE_INTEGER,
+          darkBackground: data.dark,
+          ansi: false,
+          // ASCII glyph themes cannot draw half blocks either.
+          asciiOnly: data.asciiOnly || (ctx.glyphs?.rule !== undefined && ctx.glyphs.rule !== "─"),
+          invert: data.invert,
+        },
+        data.prefer,
+      )
+      const cols = render.style === "link" ? (render.need?.width ?? render.cols) : render.cols
+      const rows = render.style === "link" ? Math.ceil((render.need?.width ?? render.cols) / 2) : render.rows
+      const stackedNeed = rows + 1 + rowsAt(base, innerWidth - 3) + buttonRows
+      sideWidth = innerWidth - cols - 6
+      const sideNeed = Math.max(rows, rowsAt(base, Math.max(10, sideWidth))) + buttonRows
+      if (render.style !== "link" && stackedNeed <= innerHeight) qr = render
+      else if (render.style !== "link" && sideWidth >= SIDE_MIN && sideNeed <= innerHeight) {
+        qr = render
+        side = true
+      } else {
+        // What the terminal needs, counting what sits around the view (input box, key hints).
+        const extraCols = Math.max(4, (process.stdout?.columns ?? 0) - innerWidth)
+        const extraRows = Math.max(6, (process.stdout?.rows ?? 0) - innerHeight)
+        const sideAt = Math.max(rows, rowsAt(base, SIDE_MIN)) + buttonRows
+        const need =
+          sideAt < stackedNeed
+            ? { width: cols + 6 + SIDE_MIN + extraCols, height: sideAt + extraRows }
+            : { width: Math.max(cols, 40) + extraCols, height: stackedNeed + extraRows }
+        info.push({
+          kind: "warning",
+          text: `Enlarge the terminal to ${need.width}×${need.height} for the QR code, or press o to open the link.`,
+          wrap: true,
+        })
+      }
+    }
   }
-  children.push({
+  info.push(...base)
+
+  const children: { node: UiNode; size?: number }[] = []
+  const infoNode = (rows: number): { node: UiNode; size?: number } => ({
     node: {
       type: "row",
       children: [
@@ -183,9 +193,66 @@ export function qrViewUi(
         { node: { type: "spacer" }, size: 1 },
       ],
     },
-    ...(buttons.length ? { size: infoRows } : {}),
+    ...(buttons.length ? { size: rows } : {}),
   })
-  if (buttons.length && innerWidth >= 40) {
+  // No id on the QR text: an id would add a focus marker column and break the code.
+  const qrNode = (pad: string): UiNode => ({
+    type: "text",
+    lines: qr!.lines.map((l) => ({
+      kind: "segments",
+      parts: [{ kind: "text", text: pad + l } satisfies ViewSegment],
+    })),
+  })
+  if (qr && side) {
+    const infoRows = rowsAt(info, Math.max(10, sideWidth))
+    const height = Math.max(qr.rows, infoRows)
+    const top = Math.max(0, Math.floor((innerHeight - height - buttonRows) / 2))
+    if (top) children.push({ node: { type: "spacer" }, size: top })
+    const infoTop = Math.max(0, Math.floor((qr.rows - infoRows) / 2))
+    children.push({
+      node: {
+        type: "row",
+        children: [
+          { node: { type: "spacer" }, size: 2 },
+          { node: qrNode(""), size: qr.cols },
+          { node: { type: "spacer" }, size: 3 },
+          {
+            node: {
+              type: "column",
+              children: [
+                ...(infoTop ? [{ node: { type: "spacer" } as UiNode, size: infoTop }] : []),
+                { node: { type: "text", lines: info } as UiNode, size: infoRows },
+              ],
+            },
+          },
+          { node: { type: "spacer" }, size: 1 },
+        ],
+      },
+      size: height,
+    })
+  } else {
+    const infoRows = rowsAt(info, Math.max(10, innerWidth - 3))
+    const block = (qr ? qr.rows + 1 : 0) + infoRows + buttonRows
+    const top = Math.max(0, Math.floor((innerHeight - block) / 2))
+    if (top) children.push({ node: { type: "spacer" }, size: top })
+    if (qr) {
+      children.push({
+        node: qrNode(" ".repeat(Math.max(0, Math.floor((innerWidth - qr.cols) / 2)))),
+        size: qr.rows,
+      })
+      if (innerHeight - qr.rows - infoRows >= 1) children.push({ node: { type: "spacer" }, size: 1 })
+    }
+    children.push(infoNode(infoRows))
+  }
+  const row: { node: UiNode; size?: number }[] = [{ node: { type: "spacer" }, size: 2 }]
+  for (const b of buttons) {
+    row.push({
+      node: { type: "button", id: `qr-${b.id}`, key: b.id, label: b.label },
+      size: b.label.length + 4, // "› " focus marker + [label]
+    })
+    row.push({ node: { type: "spacer" }, size: 1 })
+  }
+  if (buttonRows) {
     children.push({ node: { type: "spacer" }, size: 1 })
     children.push({ node: { type: "row", children: row }, size: 1 })
   }

@@ -137,12 +137,9 @@ describe("hub + real wiring + fake amira child", () => {
     const event = await watchFor(r.home, (e) => e.type === "pair.request")
     const code = (event as { code: string }).code
     expect(r.fake.sent.map((m) => r.fake.textOf(m)).join("\n")).toContain(code)
-    // The core wrote the request to config.json; the hub re-reads the file.
-    let pending: PendingPair[] = []
-    for (let i = 0; i < 50 && pending.length === 0; i++) {
-      pending = (await hubCall<{ pending: PendingPair[] }>(r.home, { op: "pair.list" })).pending
-      if (!pending.length) await Bun.sleep(100)
-    }
+    // The core wrote the request to config.json; by the time watchers see the event, the hub's
+    // pair.list and status already include it (no file-watcher debounce in between).
+    const { pending } = await hubCall<{ pending: PendingPair[] }>(r.home, { op: "pair.list" })
     expect(pending.map((p) => p.user)).toEqual(["fake:carol"])
     expect((await hubCall<HubStatus>(r.home, { op: "status" })).pendingPairs).toBe(1)
 

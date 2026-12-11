@@ -648,6 +648,10 @@ export class Hub {
 
   /** Emits an event for watchers (also used by wiring for thread state the core reports). */
   emit(event: HubEventDraft): void {
+    // The core has just written config.json (a pairing request, a new owner). Re-read it now, so a
+    // watcher that reacts to this event already sees the change in pair.list / status, instead of
+    // after the file watcher's debounce.
+    if (event.type === "pair.request" || event.type === "claimed") this.reloadConfig()
     if (event.type === "claimed" && this.claimInfo) {
       this.claimInfo = undefined
       this.writeInfo(this.fileStatus)
