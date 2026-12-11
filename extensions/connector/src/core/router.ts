@@ -63,6 +63,22 @@ export interface Router {
   list(): ThreadInfo[]
 }
 
+/**
+ * The prompt for text from the local terminal: marked as the owner's, so the model does not
+ * take it for a chat message, and told that the chat did not see it.
+ */
+export function localPrompt(text: string): { text: string; display: string } {
+  return {
+    text: [
+      '<local-message from="owner" via="local terminal">',
+      "The connector's owner typed this on the local machine. It was not posted in the chat; your reply goes to the chat as usual.",
+      text,
+      "</local-message>",
+    ].join("\n"),
+    display: oneLine(redact(text), 200) || "(empty message)",
+  }
+}
+
 /** Threads ↔ sessions (spec 5): opens, resumes, prompts or steers, and streams the replies. */
 export class ConnectorRouter implements Router {
   private readonly controllers = new Map<ThreadRef, Controller>()
@@ -176,8 +192,8 @@ export class ConnectorRouter implements Router {
     return latest ?? this.clock.now() - FIRST_CONTEXT_WINDOW_MS
   }
 
-  private async acquire(e: InboundMessage, record: ThreadRecord): Promise<Controller> {
-    const live = this.controllers.get(e.thread)
+  private async acquire(thread: ThreadRef, record: ThreadRecord, post: PostOptions): Promise<Controller> {
+    const live = this.controllers.get(thread)
     if (live) return live
     // The working directory comes from config alone. If it changed, the old session (bound to
     // the old directory) is not resumed.
@@ -185,10 +201,10 @@ export class ConnectorRouter implements Router {
     let resume = record.sessionId
     if (cwd !== record.cwd) {
       resume = undefined
-      this.opts.threads.update(e.thread, { cwd, sessionId: undefined })
+      this.opts.threads.update(thread, { cwd, sessionId: undefined })
     }
     let told = false
-    const session = await this.opts.backend.acquire(e.thread, {
+    const session = await this.opts.backend.acquire(thread, {
       cwd,
       ...(resume ? { resume } : {}),
       onQueued: (ahead) => {
@@ -196,21 +212,21 @@ export class ConnectorRouter implements Router {
         told = true
         void this.opts.adapter
           .post(
-            e.thread,
+            thread,
             `Queued: ${ahead + 1} ${ahead ? "requests are" : "request is"} ahead of this one.`,
-            this.replyOpts(e),
+            post,
           )
           .catch(() => {})
       },
     })
-    const ctl: Controller = { session, unsubscribe: () => {}, post: this.replyOpts(e), state: "idle" }
-    ctl.unsubscribe = session.onEvent((ev) => this.onSessionEvent(e.thread, ctl, ev))
-    this.controllers.set(e.thread, ctl)
-    if (session.sessionId) this.opts.threads.update(e.thread, { sessionId: session.sessionId })
+    const ctl: Controller = { session, unsubscribe: () => {}, post, state: "idle" }
+    ctl.unsubscribe = session.onEvent((ev) => this.onSessionEvent(thread, ctl, ev))
+    this.controllers.set(thread, ctl)
+    if (session.sessionId) this.opts.threads.update(thread, { sessionId: session.sessionId })
     if (session.resumeFailed) {
-      this.addTail(e.thread, "notice", "The earlier session could not be found; started a new one.")
+      this.addTail(thread, "notice", "The earlier session could not be found; started a new one.")
       await this.opts.adapter
-        .post(e.thread, "The earlier session could not be found, so this is a new one.", this.replyOpts(e))
+        .post(thread, "The earlier session could not be found, so this is a new one.", post)
         .catch(() => {})
     }
     return ctl
@@ -219,7 +235,7 @@ export class ConnectorRouter implements Router {
   private async process(e: InboundMessage): Promise<void> {
     const record = this.record(e)
     const isNew = !record.lastTurnAt
-    const ctl = await this.acquire(e, record)
+    const ctl = await this.acquire(e.thread, record, this.replyOpts(e))
     const entries = this.opts.chatLog.read(record.chat, this.contextSince(record))
     const context = selectContext(entries, { thread: e.thread, excludeMsgId: e.msg.id })
     const prompt = buildPrompt({
@@ -249,6 +265,65 @@ export class ConnectorRouter implements Router {
       lastCollectedAt: Math.max(e.at, ...context.map((c) => c.at)),
       ...(ctl.session.sessionId ? { sessionId: ctl.session.sessionId } : {}),
       ...(e.chatName ? { chatName: e.chatName } : {}),
+    })
+  }
+
+  /**
+   * Text the owner typed in the local TUI's thread page (hub `thread.send`). It goes to the
+   * thread's session as a prompt, or steers a running turn; it is not posted in the chat, and the
+   * reply streams to the chat like any other. Queued behind the thread's chat messages. Unlike a
+   * chat message, a failure is not posted in the chat: it rejects and goes into the thread's tail.
+   */
+  send(thread: ThreadRef, text: string): Promise<void> {
+    if (this.closed) return Promise.reject(new Error("The connector is shutting down"))
+    const record = this.opts.threads.get(thread)
+    if (!record) return Promise.reject(new Error("No such thread"))
+    const previous = this.chains.get(thread) ?? Promise.resolve()
+    const run = previous
+      .then(() => this.processLocal(thread, record, text))
+      .catch((error) => {
+        // The caller may have stopped waiting (the hub answers a queued send early): keep the
+        // failure where the thread page shows it.
+        this.log.error("could not hand a local message to its session", {
+          thread,
+          error: errorMessage(error),
+        })
+        this.addTail(thread, "error", `Could not send your message: ${errorMessage(error)}`)
+        throw error
+      })
+    const next = run.then(
+      () => {},
+      () => {},
+    )
+    this.chains.set(thread, next)
+    void next.finally(() => {
+      if (this.chains.get(thread) === next) this.chains.delete(thread)
+    })
+    return run
+  }
+
+  private async processLocal(thread: ThreadRef, record: ThreadRecord, text: string): Promise<void> {
+    const ctl = await this.acquire(
+      thread,
+      this.opts.threads.get(thread) ?? record,
+      this.controllers.get(thread)?.post ?? {},
+    )
+    const prompt = localPrompt(text)
+    this.addTail(thread, "user", `Local terminal: ${text}`)
+    if (ctl.session.busy) await ctl.session.steer(prompt.text, prompt.display)
+    else {
+      try {
+        await ctl.session.prompt(prompt.text, prompt.display)
+      } catch (error) {
+        if (!(error instanceof SessionError && error.code === "busy")) throw error
+        await ctl.session.steer(prompt.text, prompt.display)
+      }
+    }
+    const now = this.clock.now()
+    this.opts.threads.update(thread, {
+      lastActiveAt: now,
+      lastTurnAt: now,
+      ...(ctl.session.sessionId ? { sessionId: ctl.session.sessionId } : {}),
     })
   }
 

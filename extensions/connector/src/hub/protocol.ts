@@ -26,6 +26,8 @@ export type HubRequest =
   | { op: "thread.reset"; thread: ThreadRef }
   | { op: "thread.mute"; thread: ThreadRef; muted: boolean }
   | { op: "thread.tail"; thread: ThreadRef; limit?: number }
+  // Added in 0.1.2: text from the local TUI's thread page, for that thread's session (not the chat).
+  | { op: "thread.send"; thread: ThreadRef; text: string }
   | { op: "pair.list" }
   | { op: "pair.approve"; code: string; approver?: boolean }
   | { op: "pair.deny"; code: string }

@@ -80,6 +80,8 @@ export interface HubConnector {
   resetThread?(thread: ThreadRef): Promise<boolean | undefined> | boolean | undefined
   muteThread?(thread: ThreadRef, muted: boolean): Promise<boolean | undefined> | boolean | undefined
   tail?(thread: ThreadRef, limit: number): HubTailEntry[] | undefined
+  /** Local text for the thread's session (thread.send); false for an unknown thread. */
+  sendThread?(thread: ThreadRef, text: string): Promise<boolean | undefined> | boolean | undefined
   /** Owner claim owned by the core gate (preferred over the hub fallback). */
   createClaim?(): { code: string; expiresAt: number; hash?: string }
   restoreClaim?(hash: string, expiresAt: number): void
@@ -115,9 +117,15 @@ export interface HubOptions {
   echo?: (line: string) => void
   debug?: boolean
   pid?: number
+  /** How long thread.send waits for the session before answering "queued"; default 8 s. */
+  sendWaitMs?: number
 }
 
 const PAIR_TTL_MS = 60 * 60_000
+/** thread.send's limit; a chat message is cut far shorter. */
+export const MAX_LOCAL_MESSAGE_CHARS = 20_000
+/** How long thread.send waits for the session before answering "queued" (under the client's 15 s). */
+const SEND_WAIT_MS = 8000
 const CLAIM_TTL_MS = 60 * 60_000
 const CLAIM_MAX_ATTEMPTS = 10
 const COLLECT_UNKNOWN_MS = 10 * 60_000
@@ -579,6 +587,34 @@ export class Hub {
         const entries = this.connector?.tail?.(request.thread, limit)
         if (!entries) throw new HubError("No recent events for this thread", 1, "not_found")
         return { entries: entries.slice(-limit) }
+      }
+      case "thread.send": {
+        const fn = this.connector?.sendThread
+        if (!fn) throw new HubError("thread.send is not available", 1, "not_supported")
+        const text = typeof request.text === "string" ? request.text.trim() : ""
+        if (!text) throw new HubError("The message is empty", 2, "invalid")
+        if (text.length > MAX_LOCAL_MESSAGE_CHARS)
+          throw new HubError(`The message is longer than ${MAX_LOCAL_MESSAGE_CHARS} characters`, 2, "invalid")
+        const info = this.threads().find((t) => t.thread === request.thread)
+        if (!info) throw new HubError("No such thread", 1, "not_found")
+        if (info.muted) throw new HubError("This thread is muted; unmute it (m) first", 1, "conflict")
+        this.log.info("threads", "local message", { thread: request.thread, chars: text.length })
+        // Usually the session takes it at once. Behind a busy pool it waits for a free slot:
+        // answer early then rather than hold the caller; a later failure goes into the tail.
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const sent = Promise.resolve(fn.call(this.connector, request.thread, text))
+        const result = await Promise.race([
+          sent,
+          new Promise<"queued">((resolve) => {
+            timer = setTimeout(() => resolve("queued"), this.options.sendWaitMs ?? SEND_WAIT_MS)
+          }),
+        ]).finally(() => clearTimeout(timer))
+        if (result === "queued") {
+          sent.catch(() => {})
+          return { ok: true, queued: true }
+        }
+        if (result === false) throw new HubError("No such thread", 1, "not_found")
+        return { ok: true }
       }
       case "pair.list":
         return { pending: this.pendingPairs() }

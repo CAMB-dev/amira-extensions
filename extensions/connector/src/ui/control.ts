@@ -63,6 +63,8 @@ export interface ConnectorControlApi {
   threadOp(op: "stop" | "release" | "reset", thread: ThreadRef): Promise<void>
   mute(thread: ThreadRef, muted: boolean): Promise<void>
   tail(thread: ThreadRef): Promise<HubTailEntry[]>
+  /** Text for the thread's session from this terminal; not posted in the chat (hub thread.send). */
+  send(thread: ThreadRef, text: string): Promise<void>
   test(): Promise<ConnectionTestResult>
   watch(sinceSeq: number, signal: AbortSignal): Promise<HubWatchResult>
   logTail(lines: number): LogEntry[]
@@ -237,6 +239,18 @@ export class ConnectorControl implements ConnectorControlApi {
   async tail(thread: ThreadRef): Promise<HubTailEntry[]> {
     return (await hubCall<{ entries: HubTailEntry[] }>(this.home, { op: "thread.tail", thread, limit: 200 }))
       .entries
+  }
+  async send(thread: ThreadRef, text: string): Promise<void> {
+    try {
+      await hubCall(this.home, { op: "thread.send", thread, text })
+    } catch (error) {
+      // A hub started by connector 0.1.1 or earlier does not know the op.
+      if (error instanceof HubCallError && error.code === "invalid" && /known operation/.test(error.message))
+        throw new Error(
+          "The running hub is older than this connector; restart it (Overview, r) to send from here",
+        )
+      throw error
+    }
   }
   async test(): Promise<ConnectionTestResult> {
     try {

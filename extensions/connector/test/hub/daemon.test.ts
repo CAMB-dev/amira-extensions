@@ -164,6 +164,38 @@ test("an outside edit of config.json is hot-reloaded; a broken edit keeps the ol
   }
 })
 
+test("thread.send: local text reaches the thread's session; empty, unknown and muted are refused", async () => {
+  const t = await running(undefined, { sendWaitMs: 50 })
+  try {
+    const thread = t.connectors[0]!.threadList[0]!.thread
+    expect(await t.call<object>({ op: "thread.send", thread, text: "  run the tests  " })).toEqual({
+      ok: true,
+    })
+    expect(t.connectors[0]!.calls).toEqual([`send ${thread} run the tests`])
+    const code = (request: Parameters<typeof t.call>[0]) =>
+      t.call(request).then(fail, (e: CaughtError) => e.code)
+    expect(await code({ op: "thread.send", thread, text: "   " })).toBe("invalid")
+    expect(await code({ op: "thread.send", thread, text: "x".repeat(20_001) })).toBe("invalid")
+    expect(await code({ op: "thread.send", thread: "lark:x:y:z", text: "hi" })).toBe("not_found")
+    t.connectors[0]!.threadList[0]!.muted = true
+    expect(await code({ op: "thread.send", thread, text: "hi" })).toBe("conflict")
+    t.connectors[0]!.threadList[0]!.muted = false
+
+    // A session that waits for a free slot gets an early "queued" answer instead of a timeout.
+    let release!: () => void
+    t.connectors[0]!.sendGate = new Promise((r) => {
+      release = r
+    })
+    expect(await t.call<object>({ op: "thread.send", thread, text: "later" })).toEqual({
+      ok: true,
+      queued: true,
+    })
+    release()
+  } finally {
+    await t.close()
+  }
+})
+
 test("threads: list, stop/release/reset reach the connector, tail is bounded, unknown thread is not_found", async () => {
   const t = await running()
   try {
