@@ -9,7 +9,8 @@ import {
   type ToolDefinition,
   textResult,
 } from "@amira/api"
-import { Agent, AgentTree, EventBus, ExtensionHost, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { Agent, EventBus, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { AgentTree, ExtensionHost } from "@amira/host"
 import { Blackboard } from "../src/blackboard.ts"
 import { createSwarmSource } from "../src/dashboard.ts"
 import {
