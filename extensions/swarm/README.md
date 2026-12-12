@@ -185,7 +185,9 @@ of host glyphs; infer ASCII arrows and static disclosure markers from a printabl
 policy only when constructing decorations, never by replacing symbols in content.
 
 Member costs are own reported usage; missing costs stay unknown, and known zero costs
-show `$0.00`. Only active working members request elapsed-time refreshes; idle, paused
+show `$0.00`. The view header, the `status` action and the end report also show the
+members' running spend (`≥$0.42 · 1.3M tokens` when some member's cost is still unknown),
+members only. Only active working members request elapsed-time refreshes; idle, paused
 and ended views do not keep a timer running. Enter reveals full saved text, including
 newlines, without truncating the underlying records.
 

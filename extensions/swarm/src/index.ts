@@ -17,6 +17,7 @@ import { textResult } from "@amira/api"
 import { connectDashboardSource, createSwarmSource } from "./dashboard.ts"
 import { readSettings, type SwarmLimits, type SwarmSettings, withOverrides } from "./limits.ts"
 import { createSwarmRunner, type RunnerOwner } from "./runner.ts"
+import { spendText, swarmSpend } from "./spend.ts"
 import {
   checkRoster,
   type MemberSpec,
@@ -428,8 +429,10 @@ export function createSwarmExtension(): Extension {
     })
 
     const statusText = (s: SwarmSnapshot, tail = 20): string => {
+      const spent = spendText(swarmSpend(s.members))
       const lines = [
         `Swarm ${s.id} · ${s.state}${s.endReason ? ` (${s.endReason})` : ""} · ${s.messages} messages · ${s.tokens ?? 0} tokens`,
+        ...(spent ? [`Spent so far: ${spent} (members only; your own turns are not counted).`] : []),
         `Goal: ${s.goal}`,
         "",
         "Members:",
