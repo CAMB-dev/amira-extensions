@@ -122,11 +122,19 @@ function summary(s: SwarmSnapshot, opts: ViewRenderOptions): ViewSegment[] {
   ]
 }
 
+/** Plain-text width of a segment, counting host-live kinds by the cells the host draws for them. */
+function segmentWidth(part: ViewSegment): number {
+  if ("text" in part) return Bun.stringWidth(part.text)
+  if (part.kind === "spinner") return 1
+  if (part.kind === "badge") return 1 + (part.label ? 1 + Bun.stringWidth(part.label) : 0)
+  return 0
+}
+
 function protectIdentity(parts: ViewSegment[], counts: string, opts: ViewRenderOptions): ViewSegment[] {
   const [identity, ...details] = parts
-  if (!identity) return details
+  if (!identity || !("text" in identity)) return details
   const room =
-    opts.width - Bun.stringWidth(counts) - 1 - Bun.stringWidth(details.map((part) => part.text).join(""))
+    opts.width - Bun.stringWidth(counts) - 1 - details.reduce((sum, part) => sum + segmentWidth(part), 0)
   if (room < 8) return details
   if (Bun.stringWidth(identity.text) <= room) return parts
   const { separator, more } = chrome(opts)
@@ -140,7 +148,7 @@ function protectIdentity(parts: ViewSegment[], counts: string, opts: ViewRenderO
     if (Bun.stringWidth(name + grapheme.segment) > room - suffixWidth) break
     name += grapheme.segment
   }
-  return [{ ...identity, text: `${name}${suffix}` }, ...details]
+  return [{ kind: identity.kind, text: `${name}${suffix}` }, ...details]
 }
 
 function refresh(s: SwarmSnapshot, opts: ViewRenderOptions) {
@@ -274,7 +282,10 @@ function memberItem(m: MemberView, ctx: UiContext, selected: boolean, active: bo
   }
   // Fitting animated node fragments closes styles mid-row. Keep provenance in the row,
   // while the selected symbol slot is a plain semantic fragment under one inverse style.
-  const symbol = plain && focused ? node.map((part) => ({ kind: "text" as const, text: part.text })) : node
+  const symbol =
+    plain && focused
+      ? node.map((part) => ({ kind: "text" as const, text: "text" in part ? part.text : "" }))
+      : node
   return { key: m.name, node: symbol, row, gap: 0 }
 }
 

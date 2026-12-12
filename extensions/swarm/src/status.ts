@@ -1,4 +1,4 @@
-import type { AgentStatusState, ViewRenderOptions, ViewSegment } from "@amira/api"
+import type { AgentStatusState, ViewRenderOptions, ViewTextSegment } from "@amira/api"
 import * as amira from "@amira/api"
 import type { MemberView } from "./swarm.ts"
 
@@ -41,8 +41,8 @@ export function memberState(
   return source.status
 }
 
-/** Padded for aligned rows; headers and prose pass `pad: false`. */
-export function stateBadge(state: AgentStatusState, opts: ViewRenderOptions, pad = true): ViewSegment[] {
+/** Padded for aligned rows; headers and prose pass `pad: false`. Text segments, like the host's `statusBadge`. */
+export function stateBadge(state: AgentStatusState, opts: ViewRenderOptions, pad = true): ViewTextSegment[] {
   const badge = amira.AGENT_STATUS_BADGES?.[state] ?? FALLBACK[state]
   return (
     opts.statusBadge?.(state, { pad }) ?? [
@@ -51,6 +51,6 @@ export function stateBadge(state: AgentStatusState, opts: ViewRenderOptions, pad
   )
 }
 
-export function memberBadge(member: MemberView, opts: ViewRenderOptions, pad = true): ViewSegment[] {
+export function memberBadge(member: MemberView, opts: ViewRenderOptions, pad = true): ViewTextSegment[] {
   return stateBadge(memberState(member), opts, pad)
 }
