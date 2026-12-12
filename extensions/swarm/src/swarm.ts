@@ -326,13 +326,15 @@ export class Swarm {
       )
     }
     const roster = opts.members
+    // One prompt for every member: identical prefixes share the provider's cache.
+    const systemPrompt = memberSystemPrompt(this.goal, roster, this.limits)
     for (const spec of roster) {
       const child = this.#group.spawn({
         ...opts.spawn,
         role: spec.role,
         title: spec.name,
         prompt: memberPrompt(spec),
-        systemPrompt: memberSystemPrompt(spec, this.goal, roster, this.limits),
+        systemPrompt,
         persistent: true,
         ...(this.limits.maxTurnsPerMember ? { maxTurns: this.limits.maxTurnsPerMember } : {}),
         ...(spec.model ? { model: spec.model } : {}),
@@ -1041,22 +1043,14 @@ const sameTokens = (a: Usage, b: Usage | undefined) =>
 
 const pairKey = (a: string, b: string) => [a, b].sort().join("\n")
 
-function memberSystemPrompt(
-  self: MemberSpec,
-  goal: string,
-  roster: MemberSpec[],
-  limits: SwarmLimits,
-): string {
-  const others = roster
-    .filter((m) => m !== self)
-    .map((m) => `- ${m.name} (${m.role}): ${oneLine(m.brief)}`)
-    .join("\n")
+function memberSystemPrompt(goal: string, roster: MemberSpec[], limits: SwarmLimits): string {
+  const members = roster.map((m) => `- ${m.name} (${m.role}): ${oneLine(m.brief)}`).join("\n")
   return [
-    `You are "${self.name}", the ${self.role} in a swarm: long-lived agents working together on one goal. The swarm's goal: ${goal}`,
-    `The other members:\n${others}`,
+    `You are a member of a swarm: long-lived agents working together on one goal. The swarm's goal: ${goal}`,
+    `The members:\n${members}`,
     [
       "How the swarm works:",
-      "- The blackboard is the swarm's shared memory. Put plans, findings, drafts and decisions there (blackboard_write) and read what the others wrote (blackboard_read) before you start and when woken. Prefer it over long messages.",
+      "- Your first message tells you which member you are. The blackboard is the swarm's shared memory. Put plans, findings, drafts and decisions there (blackboard_write) and read what the others wrote (blackboard_read) before you start and when woken. Prefer it over long messages.",
       '- send_message(to, text) reaches one member, or "commander" (who started the swarm) for questions only it can answer. Keep messages short and actionable; never send thanks, greetings or acknowledgements.',
       '- After each turn you go idle; a message wakes you. Messages reach you as "[message from <name>] ...". Never wait for others inside a turn (no sleep commands, no re-reading the blackboard in a loop): when you need the work of someone else, end your turn; their message wakes you.',
       "- When your part is done, call finish(result) with a short summary, then end your turn.",
@@ -1066,7 +1060,7 @@ function memberSystemPrompt(
 }
 
 function memberPrompt(self: MemberSpec): string {
-  return `Your part: ${self.brief.trim()}\n\nStart now: read the blackboard, do your part, write results to the blackboard, and message the members who need to act on them.`
+  return `You are ${self.name}, the ${self.role}.\n\nYour part: ${self.brief.trim()}\n\nStart now: read the blackboard, do your part, write results to the blackboard, and message the members who need to act on them.`
 }
 
 /** The report the commander gets when a swarm ends. */

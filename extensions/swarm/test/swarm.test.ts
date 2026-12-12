@@ -3,9 +3,13 @@ import { createAi, createMockDialect, type MockReply, type ModelRequest } from "
 import {
   type AnyEvent,
   type Budget,
+  type ChildSession,
   type CommandContext,
   defineTool,
   type Settings,
+  type SpawnGroup,
+  type SpawnOptions,
+  type SubagentResult,
   type ToolDefinition,
   textResult,
 } from "@amira/api"
@@ -25,8 +29,18 @@ import { timelineLine } from "../src/view.ts"
 
 setDefaultTimeout(30_000)
 
-/** Who a request is from: a member by the name in its system prompt, or the commander. */
-const who = (req: ModelRequest) => /You are "([\w-]+)"/.exec(req.systemPrompt)?.[1] ?? "commander"
+/**
+ * Who a request is from: a member by the name its first message gives it, or the commander.
+ * (All members share one system prompt, so it no longer names the member.)
+ */
+const who = (req: ModelRequest) => {
+  const first = req.messages.find((m) => m.role === "user")
+  return first
+    ? (/^You are ([\w-]+), the /.exec(
+        first.content.map((b) => (b.type === "text" ? b.text : "")).join(""),
+      )?.[1] ?? "commander")
+    : "commander"
+}
 const textOf = (m: ModelRequest["messages"][number] | undefined) =>
   m?.content.map((b) => (b.type === "text" ? b.text : "")).join("") ?? ""
 const lastText = (req: ModelRequest) => textOf(req.messages.at(-1))
@@ -211,6 +225,79 @@ function threeMembers(req: ModelRequest): MockReply {
   return { text: `${me} idle`, delayMs: 5 }
 }
 
+test("every member gets the same system prompt; identity is in its first prompt", async () => {
+  const spawned: SpawnOptions[] = []
+  let ended = false
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  const group = {
+    id: "g1",
+    name: "swarm",
+    spawn: (options: SpawnOptions) => {
+      spawned.push(options)
+      const id = `child-${spawned.length}`
+      let finish!: (r: SubagentResult) => void
+      const result = new Promise<SubagentResult>((resolve) => {
+        finish = resolve
+      })
+      const done = (status: SubagentResult["status"]): SubagentResult => ({
+        sessionId: id,
+        status,
+        text: "done",
+        usage,
+        steps: 1,
+        durationMs: 0,
+      })
+      const stop = () => finish(done("done"))
+      return {
+        id,
+        parentSessionId: "root",
+        depth: 1,
+        state: "working",
+        turns: 1,
+        pendingNotices: 0,
+        events: {
+          [Symbol.asyncIterator]: () => ({
+            next: async (): Promise<IteratorResult<AnyEvent>> => {
+              await result
+              return { done: true, value: undefined }
+            },
+          }),
+        },
+        result: () => result,
+        send: () => true,
+        stop,
+        abort: stop,
+      } as unknown as ChildSession
+    },
+    info: () => ({ tokens: 0 }),
+    setStatus: () => {},
+    children: () => [],
+    end: () => {
+      ended = true
+    },
+    ended: async () => ({ tokens: 0 }),
+  } as unknown as SpawnGroup
+  const members: MemberSpec[] = [
+    { name: "planner", role: "planner", brief: "Plan the work." },
+    { name: "researcher", role: "researcher", brief: "Find the facts." },
+    { name: "writer", role: "writer", brief: "Write the answer." },
+  ]
+  const swarm = new Swarm({ id: "sw-prompt", goal: "test goal", members, limits: DEFAULT_LIMITS, group })
+  try {
+    expect(spawned).toHaveLength(3)
+    const [first, ...rest] = spawned
+    for (const options of rest) expect(options.systemPrompt).toBe(first!.systemPrompt)
+    for (const m of members) expect(first!.systemPrompt).toContain(m.name)
+    for (const options of spawned) {
+      const spec = members.find((m) => m.name === options.title)!
+      expect(options.prompt.startsWith(`You are ${spec.name}, the ${spec.role}.`)).toBe(true)
+    }
+  } finally {
+    await swarm.stop("test cleanup")
+  }
+  expect(ended).toBe(true)
+})
+
 test("three members coordinate on the blackboard; the commander gets the report once all are idle", async () => {
   const { root, mock, events } = await withExtension(
     (req) => {
@@ -266,9 +353,10 @@ test("messages reach a member in the order they were sent", async () => {
   }, pair)
   const report = await swarm.done
   const seen = inbox(mock.requests.filter((r) => who(r) === "b").at(-1)!)
-  expect(seen.indexOf("one")).toBeGreaterThan(-1)
-  expect(seen.indexOf("one")).toBeLessThan(seen.indexOf("two"))
-  expect(seen.indexOf("two")).toBeLessThan(seen.indexOf("three"))
+  const at = (text: string) => seen.indexOf(`[message from a] ${text}`)
+  expect(at("one")).toBeGreaterThan(-1)
+  expect(at("one")).toBeLessThan(at("two"))
+  expect(at("two")).toBeLessThan(at("three"))
   expect(report.messages).toBe(3)
   expect(report.reason).toContain("idle")
 })
