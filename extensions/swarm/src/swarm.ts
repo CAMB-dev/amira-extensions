@@ -160,8 +160,8 @@ export interface SwarmReport {
 }
 
 export interface SwarmHooks {
-  /** A member wrote to the commander. */
-  toCommander?(from: string, text: string): void
+  /** Members wrote to the commander: one or more messages, oldest first. */
+  toCommander?(messages: { from: string; text: string }[]): void
   /** Something changed: frontends redraw. */
   changed?(): void
   /** Keeps a record in the session. */
@@ -188,6 +188,8 @@ export interface SwarmOptions {
     isolation?: "none"
   }
   hooks?: SwarmHooks
+  /** How members' non-urgent messages to the commander are collected; on by default. */
+  commanderDigest?: { enabled: boolean; maxWaitMs: number }
   /** Bound runs expose a disabled tool with a reason when the optional service is incompatible. */
   workflows?: { runner?: WorkflowRunner; limits: MemberWorkflowSettings; bound?: BoundWorkflow }
 }
@@ -286,6 +288,10 @@ export class Swarm {
   #asking: AbortController | undefined
   /** Messages that could not be handed to their member (it was stopping or ended). */
   #dropped = 0
+  /** Non-urgent messages to the commander waiting to be delivered together. */
+  #digest: { from: string; text: string }[] = []
+  #digestTimer: ReturnType<typeof setTimeout> | undefined
+  #commanderDigest: { enabled: boolean; maxWaitMs: number }
   #workflows?: MemberWorkflows
 
   constructor(opts: SwarmOptions) {
@@ -294,6 +300,7 @@ export class Swarm {
     this.limits = opts.limits
     this.#group = opts.group
     this.#hooks = opts.hooks ?? {}
+    this.#commanderDigest = opts.commanderDigest ?? { enabled: true, maxWaitMs: 300_000 }
     this.done = new Promise((resolve) => {
       this.#resolve = resolve
     })
@@ -531,17 +538,27 @@ export class Swarm {
       {
         name: "send_message",
         description:
-          'Sends a short message to another member of the swarm, or to "commander" (who started the swarm). It wakes an idle member, or reaches a working one before its next step. Put results on the blackboard instead of in messages; do not send thanks or acknowledgements.',
+          'Sends a short message to another member of the swarm, or to "commander" (who started the swarm). It wakes an idle member, or reaches a working one before its next step. Put results on the blackboard instead of in messages; do not send thanks or acknowledgements. Messages to the commander are collected and delivered together unless urgent.',
         parameters: {
           type: "object",
           properties: {
             to: { type: "string", description: 'A member\'s name, or "commander".' },
             text: { type: "string", description: "The message." },
+            urgent: {
+              type: "boolean",
+              description:
+                "Only for commander: true when you cannot go on without its answer. Other messages to the commander are collected and delivered together.",
+            },
           },
           required: ["to", "text"],
         },
-        async execute(p: { to?: unknown; text?: unknown }) {
-          const problem = swarm.#send(self, String(p.to ?? ""), typeof p.text === "string" ? p.text : "")
+        async execute(p: { to?: unknown; text?: unknown; urgent?: unknown }) {
+          const problem = swarm.#send(
+            self,
+            String(p.to ?? ""),
+            typeof p.text === "string" ? p.text : "",
+            p.urgent === true,
+          )
           return problem ? textResult(problem, true) : textResult(`Sent to ${p.to}.`)
         },
       },
@@ -603,7 +620,7 @@ export class Swarm {
     ]
   }
 
-  #send(from: string, to: string, text: string): string | undefined {
+  #send(from: string, to: string, text: string, urgent = false): string | undefined {
     if (!this.live) return "The swarm is ending; end your turn."
     const sender = this.#find(from)!
     const body = text.trim()
@@ -647,9 +664,36 @@ export class Swarm {
         at: Date.now(),
       })
       this.#log({ kind: "message", from: sender.spec.name, to: "commander", text: body })
-      this.#hooks.toCommander?.(sender.spec.name, body)
+      this.#digestToCommander(sender.spec.name, body, urgent)
     }
     return undefined
+  }
+
+  /**
+   * Queues a message to the commander for delivery with the others. Urgent (or a disabled digest)
+   * flushes at once; otherwise a timer of `maxWaitMs` starts if none is running.
+   */
+  #digestToCommander(from: string, text: string, urgent: boolean) {
+    this.#digest.push({ from, text })
+    if (urgent || !this.#commanderDigest.enabled) {
+      this.#flushDigest()
+      return
+    }
+    if (!this.#digestTimer) {
+      this.#digestTimer = setTimeout(() => this.#flushDigest(), this.#commanderDigest.maxWaitMs)
+      this.#digestTimer.unref?.()
+    }
+  }
+
+  /** Delivers everything collected for the commander, oldest first. */
+  #flushDigest() {
+    if (this.#digestTimer) {
+      clearTimeout(this.#digestTimer)
+      this.#digestTimer = undefined
+    }
+    if (!this.#digest.length) return
+    const messages = this.#digest.splice(0)
+    this.#hooks.toCommander?.(messages)
   }
 
   #deliver(from: string, m: Member, text: string) {
@@ -893,6 +937,8 @@ export class Swarm {
   /** `windDown`: the normal idle end, whose members finished rather than being stopped. */
   async #end(reason: string, now: boolean, windDown = false) {
     if (!this.live) return
+    // Nothing collected for the commander is lost, and it arrives before the final report.
+    this.#flushDigest()
     this.#state = "ending"
     this.#endReason = reason
     this.#asking?.abort()
@@ -1057,7 +1103,7 @@ function memberSystemPrompt(
     [
       "How the swarm works:",
       "- The blackboard is the swarm's shared memory. Put plans, findings, drafts and decisions there (blackboard_write) and read what the others wrote (blackboard_read) before you start and when woken. Prefer it over long messages.",
-      '- send_message(to, text) reaches one member, or "commander" (who started the swarm) for questions only it can answer. Keep messages short and actionable; never send thanks, greetings or acknowledgements.',
+      '- send_message(to, text) reaches one member, or "commander" (who started the swarm) for questions only it can answer. Messages to commander are collected and delivered together; set urgent: true only when you cannot continue without its answer. Keep messages short and actionable; never send thanks, greetings or acknowledgements.',
       '- After each turn you go idle; a message wakes you. Messages reach you as "[message from <name>] ...". Never wait for others inside a turn (no sleep commands, no re-reading the blackboard in a loop): when you need the work of someone else, end your turn; their message wakes you.',
       "- When your part is done, call finish(result) with a short summary, then end your turn.",
       `- The swarm ends once every member is idle and no message is on its way.${limitText(limits)}`,

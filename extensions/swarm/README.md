@@ -48,7 +48,7 @@ it gets:
 
 | Tool | What it does |
 |---|---|
-| `send_message(to, text)` | Message another member, or `"commander"` (the main session) |
+| `send_message(to, text, urgent?)` | Message another member, or `"commander"` (the main session); `urgent: true` reaches the commander at once |
 | `list_agents()` | Members, their roles and states, and messages left |
 | `blackboard_read(key?)` | One key, or the whole board |
 | `blackboard_write(key, value, append?)` | Set (or append to) a key; every write is logged |
@@ -381,6 +381,7 @@ In `settings.json`, under `extensions.swarm`:
   "extensions": {
     "swarm": {
       "enabled": "mode",           // default: follow the session's permission mode (see below)
+      "commanderDigest": { "maxWaitSeconds": 300 }, // collect members' messages to the commander; false delivers each at once
       "maxMembers": 6,             // default: no limit
       "memberWorkflows": {
         "enabled": true,          // needs the workflow.runner service
@@ -408,6 +409,14 @@ In `settings.json`, under `extensions.swarm`:
 - `"ask"`: confirms every start, including in `auto`.
 - `"always"`: starts without asking in any permission mode.
 - `"never"`: disables swarms.
+
+Members' messages to `"commander"` are collected and delivered together, so the main session is
+not woken once per message: the collected messages arrive after `commanderDigest.maxWaitSeconds`
+(default 300), at once when a member sends an `urgent: true` message to the commander (which also
+flushes what was collected), or when the swarm ends (before its final report). A member sets
+`urgent: true` on `send_message` only when it cannot go on without the commander's answer; it is
+ignored on messages to other members. `"commanderDigest": false` restores delivery of every
+message at once; `true` keeps the defaults.
 
 Since 0.4.0 the member, message and turn limits are off unless the settings set them; the
 two stall checks (`noProgressRounds`, `maxPairExchanges`) stay on by default. A start may
