@@ -114,6 +114,21 @@ test("one top line contains state, elapsed, known zero cost and per-state counts
   )
 })
 
+test("header shows a partial swarm spend when only some member costs are known", () => {
+  const node = render(
+    snapshot({
+      members: [
+        member("writer", { cost: 0.42, tokens: 1_000_000 }),
+        member("reviewer", { status: "idle", cost: undefined }),
+      ],
+    }),
+    context({ width: 120 }),
+  )
+  const bar = nodes(node).find((n) => n.type === "bar")!
+  if (bar.type !== "bar") throw new Error("Expected semantic header bar")
+  expect(bar.left.map((p) => p.text).join("")).toBe("Swarm sw1 · * working · 10s · ≥$0.42 · 1.0M tokens")
+})
+
 for (const [width, more, identityVisible] of [
   [55, "[more]", false],
   [57, "[more]", true],

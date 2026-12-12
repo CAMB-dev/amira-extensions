@@ -11,6 +11,7 @@ import type {
   ViewSegment,
 } from "@amira/api"
 import * as amira from "@amira/api"
+import { spendText, swarmSpend } from "./spend.ts"
 import { memberBadge, memberState, stateBadge } from "./status.ts"
 import type { MemberView, SwarmSnapshot, TimelineEntry } from "./swarm.ts"
 
@@ -93,10 +94,7 @@ function stateCounts(s: SwarmSnapshot): Map<string, number> {
 
 function summary(s: SwarmSnapshot, opts: ViewRenderOptions): ViewSegment[] {
   const counts = stateCounts(s)
-  const totalCost =
-    s.members.length && s.members.every((m) => known(m.cost))
-      ? s.members.reduce((sum, m) => sum + m.cost!, 0)
-      : undefined
+  const spend = spendText(swarmSpend(s.members))
   const state: AgentStatusState =
     s.state === "paused"
       ? "paused"
@@ -115,10 +113,7 @@ function summary(s: SwarmSnapshot, opts: ViewRenderOptions): ViewSegment[] {
               : counts.has("paused")
                 ? "paused"
                 : "idle"
-  const parts = [
-    elapsed((s.endedAt ?? opts.now) - s.startedAt),
-    ...(known(totalCost) ? [cost(totalCost)] : []),
-  ]
+  const parts = [elapsed((s.endedAt ?? opts.now) - s.startedAt), ...(spend ? [spend] : [])]
   const { separator } = chrome(opts)
   return [
     { kind: "accent", text: `Swarm ${s.id}${separator}` },

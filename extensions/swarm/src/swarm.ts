@@ -12,6 +12,7 @@ import {
 } from "@amira/api"
 import { Blackboard, type BoardEntry, type BoardWrite, MAX_VALUE_CHARS } from "./blackboard.ts"
 import type { SwarmLimits } from "./limits.ts"
+import { spendText, swarmSpend } from "./spend.ts"
 import {
   type BoundWorkflow,
   type MemberWorkflowSettings,
@@ -1071,8 +1072,10 @@ function memberPrompt(self: MemberSpec): string {
 
 /** The report the commander gets when a swarm ends. */
 export function reportText(r: SwarmReport): string {
+  const spent = spendText(swarmSpend(r.members))
   const lines = [
     `Swarm ${r.id} ended: ${r.reason}.`,
+    ...(spent ? [`Spent: ${spent} (members only).`] : []),
     `Goal: ${r.goal}`,
     `${plural(r.members.length, "member")}, ${plural(r.messages, "message")}, ${r.tokens} tokens, ${Math.round(r.durationMs / 1000)}s.${r.undelivered ? ` ${plural(r.undelivered, "message")} never reached its member.` : ""}`,
     "",
