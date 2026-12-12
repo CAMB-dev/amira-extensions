@@ -433,7 +433,7 @@ export function createSwarmExtension(): Extension {
     const tool: ToolDefinition<Params> = {
       name: SWARM_TOOL,
       description:
-        'Run and control a swarm: long-lived sub-agents sharing a blackboard and messages. Use it for sustained collaboration; for one-off tasks use the agent tool. action "start" takes "goal" and 2+ "members" ({name, role, brief, model?}). Start confirmation follows extensions.swarm.enabled and permission mode (default: auto starts without asking, otherwise confirm). Never repropose a declined goal unless the user asks. Starts return immediately; member messages and the final report arrive automatically, so end your turn instead of waiting. "message" sends "text" to member "to" or "all"; "status" shows members, blackboard keys and timeline. "pause"/"resume" hold/deliver messages for member "to" or "all" (omitted means all); "stop_member" requires one member "to"; "stop" ends the swarm. Controls need no confirmation. You may pause or stop swarms you started when no longer useful, stuck, or the user asks; tell the user when you do.',
+        'Run and control a swarm: long-lived sub-agents sharing a blackboard and messages. Use it for sustained collaboration; for one-off tasks use the agent tool. Swarms cost much more than one agent: every member re-reads its own growing context on each step. Do not start one for a task a single agent can finish in about 10 steps, or whose parts depend on each other in sequence. Start the smallest team that covers the independent parts: usually 2 members, 3 at most unless the user asks for more; each member must have a distinct, parallel part. A member that only reviews or checks can join later via a message from you rather than at start. action "start" takes "goal" and 2+ "members" ({name, role, brief, model?}). Start confirmation follows extensions.swarm.enabled and permission mode (default: auto starts without asking, otherwise confirm). Never repropose a declined goal unless the user asks. Starts return immediately; member messages and the final report arrive automatically, so end your turn instead of waiting. "message" sends "text" to member "to" or "all"; "status" shows members, blackboard keys and timeline. "pause"/"resume" hold/deliver messages for member "to" or "all" (omitted means all); "stop_member" requires one member "to"; "stop" ends the swarm. Controls need no confirmation. You may pause or stop swarms you started when no longer useful, stuck, or the user asks; tell the user when you do.',
       parameters: {
         type: "object",
         properties: {
@@ -444,7 +444,7 @@ export function createSwarmExtension(): Extension {
           goal: { type: "string", description: "start: what the swarm must produce." },
           members: {
             type: "array",
-            description: "start: the roster.",
+            description: "start: the roster. Prefer 2; 3 at most unless the user asks for more.",
             items: {
               type: "object",
               properties: {

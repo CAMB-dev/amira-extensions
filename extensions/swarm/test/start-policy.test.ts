@@ -570,3 +570,12 @@ test("swarm stop cancels member runs and confirmations before recording its fina
   expect(h.records).toHaveLength(count)
   expect(h.inboxes.get("writer")).toHaveLength(0)
 })
+
+test("swarm tool description guides starting the smallest team", async () => {
+  const h = await harness()
+  expect(h.tool.description).toContain("Start the smallest team")
+  const parameters = h.tool.parameters as { properties?: { members?: { description?: string } } }
+  expect(parameters.properties?.members?.description).toContain(
+    "Prefer 2; 3 at most unless the user asks for more.",
+  )
+})

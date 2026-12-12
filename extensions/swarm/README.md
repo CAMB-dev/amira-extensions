@@ -19,6 +19,10 @@ You can ask for a swarm, and the model may propose one when it clearly helps:
 - say "swarm" in a message ("use a swarm to ..."): the model calls the `swarm` tool;
 - or the model proposes one on its own.
 
+Start small: a swarm costs far more than one agent, so size it to the smallest team that covers
+the independent parts (usually 2 members, 3 at most unless you ask for more), each with a distinct
+parallel part. A reviewer-only member can join later rather than at the start.
+
 By default, `enabled: "mode"` follows the session's current permission mode at each start:
 
 - `auto`: starts without asking and adds a notice explaining why to the transcript;
