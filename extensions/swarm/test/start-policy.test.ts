@@ -52,6 +52,10 @@ async function harness(
   const groups: Promise<void>[] = []
   let spawned = 0
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  const memberUsage = new Map<
+    string,
+    { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: number }
+  >()
   const createGroup = (): SpawnGroup => {
     let end!: () => void
     const ended = new Promise<void>((resolve) => {
@@ -74,21 +78,26 @@ async function harness(
           stopped = true
           finish({ sessionId: id, status: "done", text: "Done", usage, steps: 1, durationMs: 0 })
         }
-        return {
+        const child = {
           id,
           get state() {
             return stopped ? "ended" : idle ? "idle" : "working"
           },
           turns: 1,
           pendingNotices: 0,
-          events: {
-            [Symbol.asyncIterator]: () => ({
-              next: async (): Promise<IteratorResult<AnyEvent>> => {
-                await result
-                return { done: true, value: undefined }
-              },
-            }),
-          },
+          events: (async function* () {
+            const u = memberUsage.get(id)
+            if (u)
+              yield {
+                type: "message.end",
+                sessionId: id,
+                ts: Date.now(),
+                data: {
+                  message: { role: "assistant", content: [{ type: "text", text: "Working" }], usage: u },
+                },
+              } as unknown as AnyEvent
+            await result
+          })(),
           result: () => result,
           send: (message: UserMessage) => {
             if (stopped) return false
@@ -98,7 +107,8 @@ async function harness(
           },
           stop,
           abort: stop,
-        } as ChildSession
+        } as unknown as ChildSession
+        return child
       },
       info: () => ({ tokens: 0 }),
       end: () => end(),
@@ -125,7 +135,10 @@ async function harness(
           session: () =>
             opts.session === "unavailable"
               ? undefined
-              : { info: () => ({ id: "root", ...(mode ? { permissions: { mode, rules: 0 } } : {}) }) },
+              : {
+                  info: () => ({ id: "root", ...(mode ? { permissions: { mode, rules: 0 } } : {}) }),
+                  subagents: () => [...memberUsage].map(([id, usage]) => ({ id, usage })),
+                },
         }),
     ui: {
       confirm: async (_title: string, message: string) => {
@@ -178,6 +191,7 @@ async function harness(
     confirmations,
     notices,
     inboxes,
+    memberUsage,
     records,
     spawnOptions,
     memberTool: (owner: string, name: string, params = {}) => {
@@ -248,10 +262,13 @@ test("tool broadcast attributes one recorded message to the commander and charge
   expect(textOf(await h.execute({ action: "message", to: "ALL", text: "Share findings" }))).toBe(
     "Sent to all (2 members).",
   )
-  for (const inbox of h.inboxes.values()) {
+  for (const [name, inbox] of h.inboxes) {
     expect(inbox).toHaveLength(1)
     expect(inbox[0]!.content).toEqual([
-      { type: "text", text: "[message from the commander, to every member] Share findings" },
+      {
+        type: "text",
+        text: `(you are ${name}) [message from the commander, to every member] Share findings`,
+      },
     ])
   }
   expect(h.records.filter((record) => record.type === "message")).toEqual([
@@ -488,7 +505,7 @@ for (const status of ["done", "error"]) {
     expect(h.inboxes.get("writer")![0]!.content).toEqual([
       {
         type: "text",
-        text: `[message from workflow] Workflow wf1 (check) ${status}.\n${status === "error" ? "Error: check output" : 'Result: "check output"'}`,
+        text: `(you are writer) [message from workflow] Workflow wf1 (check) ${status}.\n${status === "error" ? "Error: check output" : 'Result: "check output"'}`,
       },
     ])
     expect(h.records.filter((record) => record.type === "board").map((record) => record.write.value)).toEqual(
@@ -546,6 +563,22 @@ test("paused owners hold workflow results without ending the idle swarm", async 
   expect(h.inboxes.get("writer")).toHaveLength(1)
 })
 
+test("status shows the members' running spend so far", async () => {
+  const h = await harness({ mode: "auto" })
+  h.memberUsage.set("child-1", {
+    input: 1_000_000,
+    output: 300_000,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0.42,
+  })
+  await h.start()
+  await Bun.sleep(0)
+  expect(textOf(await h.execute({ action: "status" }))).toContain(
+    "Spent so far: ≥$0.42 · 1.3M tokens (members only; your own turns are not counted).",
+  )
+})
+
 test("swarm stop cancels member runs and confirmations before recording its final board", async () => {
   const service = workflowRunner()
   const h = await harness({ mode: "auto", runner: service.runner })
@@ -569,4 +602,13 @@ test("swarm stop cancels member runs and confirmations before recording its fina
   service.finish("wf1", "error", "Late failure")
   expect(h.records).toHaveLength(count)
   expect(h.inboxes.get("writer")).toHaveLength(0)
+})
+
+test("swarm tool description guides starting the smallest team", async () => {
+  const h = await harness()
+  expect(h.tool.description).toContain("Start the smallest team")
+  const parameters = h.tool.parameters as { properties?: { members?: { description?: string } } }
+  expect(parameters.properties?.members?.description).toContain(
+    "Prefer 2; 3 at most unless the user asks for more.",
+  )
 })

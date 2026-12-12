@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test"
-import type { AgentStatusState, UiContext, UiControl, UiNode, UiState, ViewLine } from "@amira/api"
+import type {
+  AgentStatusState,
+  UiContext,
+  UiControl,
+  UiNode,
+  UiState,
+  ViewLine,
+  ViewSegment,
+} from "@amira/api"
 import { memberBadge, memberState, stateBadge } from "../src/status.ts"
 import { type MemberView, type SwarmSnapshot, swarmsFromRecords } from "../src/swarm.ts"
 import { READONLY_VIEW_KIND, readonlySwarmView, type SwarmViewData, swarmView } from "../src/view.ts"
@@ -39,17 +47,19 @@ function nodes(node: UiNode): UiNode[] {
   if (node.type === "box") return [node, ...nodes(node.child)]
   return [node]
 }
+/** The text a segment draws; live host kinds (spinner, badge, elapsed without text) draw none here. */
+const segmentText = (part: ViewSegment): string => ("text" in part ? part.text : "")
 const lineText = (line: ViewLine) =>
-  line.kind === "segments" ? line.parts.map((p) => p.text).join("") : line.text
+  line.kind === "segments" ? line.parts.map(segmentText).join("") : line.text
 const text = (node: UiNode) =>
   nodes(node)
     .flatMap((n) =>
       n.type === "text"
         ? n.lines.map(lineText)
         : n.type === "bar"
-          ? [[...n.left, ...(n.right ?? [])].map((p) => p.text).join("")]
+          ? [[...n.left, ...(n.right ?? [])].map(segmentText).join("")]
           : n.type === "tree"
-            ? n.items.map((i) => [...(i.node ?? []), ...i.row].map((p) => p.text).join(""))
+            ? n.items.map((i) => [...(i.node ?? []), ...i.row].map(segmentText).join(""))
             : [],
     )
     .join("\n")
@@ -73,7 +83,7 @@ for (const width of [120, 82, 80, 68, 67, 40, 20]) {
     )!
     expect(body.type).toBe(width - 2 >= 80 ? "row" : "column")
     const rows = tree(node, "members").items
-    expect(rows.map((i) => [...(i.node ?? []), ...i.row].map((p) => p.text).join(""))).toEqual([
+    expect(rows.map((i) => [...(i.node ?? []), ...i.row].map(segmentText).join(""))).toEqual([
       "* working writer",
       "o idle    reviewer",
     ])
@@ -99,8 +109,8 @@ test("one top line contains state, elapsed, known zero cost and per-state counts
   const bar = nodes(node).find((n) => n.type === "bar")!
   expect(bar.type).toBe("bar")
   if (bar.type !== "bar") return
-  expect(bar.left.map((p) => p.text).join("")).toBe("Swarm sw1 · * working · 10s · $0.00")
-  expect(bar.right!.map((p) => p.text).join("")).toBe("working 1 · idle 1")
+  expect(bar.left.map(segmentText).join("")).toBe("Swarm sw1 · * working · 10s · $0.00")
+  expect(bar.right!.map(segmentText).join("")).toBe("working 1 · idle 1")
   const ended = nodes(
     render(
       snapshot({ state: "ended", endedAt: 9000, endReason: "every member is idle" }),
@@ -108,10 +118,25 @@ test("one top line contains state, elapsed, known zero cost and per-state counts
     ),
   ).find((n) => n.type === "bar")!
   // Prose headers take the unpadded badge: no gap before the separator.
-  if (ended.type === "bar") expect(ended.left.map((p) => p.text).join("")).toContain("v done · ")
+  if (ended.type === "bar") expect(ended.left.map(segmentText).join("")).toContain("v done · ")
   expect(text(render(snapshot({ members: [member("a", { cost: undefined })] })))).not.toContain(
     "cost unknown",
   )
+})
+
+test("header shows a partial swarm spend when only some member costs are known", () => {
+  const node = render(
+    snapshot({
+      members: [
+        member("writer", { cost: 0.42, tokens: 1_000_000 }),
+        member("reviewer", { status: "idle", cost: undefined }),
+      ],
+    }),
+    context({ width: 120 }),
+  )
+  const bar = nodes(node).find((n) => n.type === "bar")!
+  if (bar.type !== "bar") throw new Error("Expected semantic header bar")
+  expect(bar.left.map(segmentText).join("")).toBe("Swarm sw1 · * working · 10s · ≥$0.42 · 1.0M tokens")
 })
 
 for (const [width, more, identityVisible] of [
@@ -136,8 +161,8 @@ for (const [width, more, identityVisible] of [
     })
     const bar = nodes(render(s, ctx)).find((n) => n.type === "bar")
     if (bar?.type !== "bar") throw new Error("Expected semantic header bar")
-    const primary = bar.left.map((part) => part.text).join("")
-    const counts = bar.right!.map((part) => part.text).join("")
+    const primary = bar.left.map(segmentText).join("")
+    const counts = bar.right!.map(segmentText).join("")
     expect(counts).toBe("working 1 :: idle 1")
     expect(primary).toContain("* working :: 10s :: $0.00")
     expect(Bun.stringWidth(primary) + 1 + Bun.stringWidth(counts)).toBeLessThanOrEqual(width - 2)
@@ -169,7 +194,7 @@ test("long text is folded in single rows with complete multiline details and own
   for (const key of ["brief", "reply", "result", "board:own"]) {
     const item = items.find((i) => i.key === key)!
     expect(item.expandable).toBe(true)
-    expect(item.row.map((p) => p.text).join("")).not.toContain("\n")
+    expect(item.row.map(segmentText).join("")).not.toContain("\n")
     expect(Array.isArray(item.detail)).toBe(true)
     expect((item.detail as ViewLine[]).map(lineText).join("\n")).toBe(long)
   }

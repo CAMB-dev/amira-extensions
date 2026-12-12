@@ -17,6 +17,7 @@ import { textResult } from "@amira/api"
 import { connectDashboardSource, createSwarmSource } from "./dashboard.ts"
 import { readSettings, type SwarmLimits, type SwarmSettings, withOverrides } from "./limits.ts"
 import { createSwarmRunner, type RunnerOwner } from "./runner.ts"
+import { spendText, swarmSpend } from "./spend.ts"
 import {
   checkRoster,
   type MemberSpec,
@@ -284,6 +285,8 @@ export function createSwarmExtension(): Extension {
             goal,
             members,
             limits,
+            commanderDigest: s.commanderDigest,
+            tracksCommanderTurns: true,
             group,
             ...(runner || l.owner
               ? {
@@ -322,13 +325,25 @@ export function createSwarmExtension(): Extension {
                 if (session?.info().id !== owner) return undefined
                 return session.subagents?.().find((child) => child.id === id)?.usage
               },
-              toCommander: (from, text) => {
-                if (entry?.orphaned) return
+              toCommander: (messages) => {
+                if (entry?.orphaned || !messages.length) return
+                if (messages.length === 1) {
+                  const { from, text } = messages[0]!
+                  l.expectNotice?.()?.deliver(
+                    notice(
+                      `[swarm ${id} · message from ${from}] ${text}\n\n(If it needs an answer, give it with the swarm tool: action "message", to "${from}". Otherwise just end your turn.)`,
+                      `✉️ swarm · ${from}: ${clip(oneLine(text), 160)}`,
+                    ),
+                  )
+                  return
+                }
+                const names = [...new Set(messages.map((m) => m.from))]
+                const body =
+                  `[swarm ${id} · ${messages.length} messages from members]` +
+                  messages.map((m) => `\n\n[from ${m.from}] ${m.text}`).join("") +
+                  `\n\n(If any needs an answer, answer it with the swarm tool: action message, to the member. Otherwise just end your turn.)`
                 l.expectNotice?.()?.deliver(
-                  notice(
-                    `[swarm ${id} · message from ${from}] ${text}\n\n(If it needs an answer, give it with the swarm tool: action "message", to "${from}". Otherwise just end your turn.)`,
-                    `✉️ swarm · ${from}: ${clip(oneLine(text), 160)}`,
-                  ),
+                  notice(body, `✉️ swarm · ${messages.length} messages from ${clip(names.join(", "), 160)}`),
                 )
               },
               askStuck: async (question, signal) => {
@@ -415,8 +430,10 @@ export function createSwarmExtension(): Extension {
     })
 
     const statusText = (s: SwarmSnapshot, tail = 20): string => {
+      const spent = spendText(swarmSpend(s.members))
       const lines = [
         `Swarm ${s.id} · ${s.state}${s.endReason ? ` (${s.endReason})` : ""} · ${s.messages} messages · ${s.tokens ?? 0} tokens`,
+        ...(spent ? [`Spent so far: ${spent} (members only; your own turns are not counted).`] : []),
         `Goal: ${s.goal}`,
         "",
         "Members:",
@@ -433,7 +450,7 @@ export function createSwarmExtension(): Extension {
     const tool: ToolDefinition<Params> = {
       name: SWARM_TOOL,
       description:
-        'Run and control a swarm: long-lived sub-agents sharing a blackboard and messages. Use it for sustained collaboration; for one-off tasks use the agent tool. action "start" takes "goal" and 2+ "members" ({name, role, brief, model?}). Start confirmation follows extensions.swarm.enabled and permission mode (default: auto starts without asking, otherwise confirm). Never repropose a declined goal unless the user asks. Starts return immediately; member messages and the final report arrive automatically, so end your turn instead of waiting. "message" sends "text" to member "to" or "all"; "status" shows members, blackboard keys and timeline. "pause"/"resume" hold/deliver messages for member "to" or "all" (omitted means all); "stop_member" requires one member "to"; "stop" ends the swarm. Controls need no confirmation. You may pause or stop swarms you started when no longer useful, stuck, or the user asks; tell the user when you do.',
+        'Run and control a swarm: long-lived sub-agents sharing a blackboard and messages. Use it for sustained collaboration; for one-off tasks use the agent tool. Swarms cost much more than one agent: every member re-reads its own growing context on each step. Do not start one for a task a single agent can finish in about 10 steps, or whose parts depend on each other in sequence. Start the smallest team that covers the independent parts: usually 2 members, 3 at most unless the user asks for more; each member must have a distinct, parallel part. A member that only reviews or checks can join later via a message from you rather than at start. action "start" takes "goal" and 2+ "members" ({name, role, brief, model?}). Start confirmation follows extensions.swarm.enabled and permission mode (default: auto starts without asking, otherwise confirm). Never repropose a declined goal unless the user asks. Starts return immediately; member messages and the final report arrive automatically, so end your turn instead of waiting. "message" sends "text" to member "to" or "all"; "status" shows members, blackboard keys and timeline. "pause"/"resume" hold/deliver messages for member "to" or "all" (omitted means all); "stop_member" requires one member "to"; "stop" ends the swarm. Controls need no confirmation. You may pause or stop swarms you started when no longer useful, stuck, or the user asks; tell the user when you do.',
       parameters: {
         type: "object",
         properties: {
@@ -444,7 +461,7 @@ export function createSwarmExtension(): Extension {
           goal: { type: "string", description: "start: what the swarm must produce." },
           members: {
             type: "array",
-            description: "start: the roster.",
+            description: "start: the roster. Prefer 2; 3 at most unless the user asks for more.",
             items: {
               type: "object",
               properties: {
@@ -752,6 +769,9 @@ export function createSwarmExtension(): Extension {
       changed()
     })
     api.on("turn.end", (e) => {
+      // A commander's turn ended: a swarm waiting for it to handle its members' messages may end.
+      for (const l of swarms.values())
+        if (l.swarm.live && l.owner === e.sessionId) l.swarm.commanderTurnEnded()
       // `/swarm <goal>` lets the start of the turn it asked for through, not a later one.
       if (e.parentSessionId === undefined && (!root || e.sessionId === root)) requested = false
     })

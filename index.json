@@ -121,9 +121,9 @@
     {
       "name": "swarm",
       "description": "Swarm mode: long-lived sub-agents that work on one goal together through a shared blackboard and direct messages: /swarm <goal>",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/swarm" },
-      "engines": { "amira": "^0.1.52" },
+      "engines": { "amira": "^0.1.72" },
       "tags": ["agents", "swarm", "multi-agent", "orchestration"],
       "homepage": "https://github.com/CAMB-dev/amira-extensions/tree/main/extensions/swarm"
     },

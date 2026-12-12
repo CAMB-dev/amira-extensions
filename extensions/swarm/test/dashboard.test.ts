@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { ExtensionAPI, ViewLine } from "@amira/api"
+import type { ExtensionAPI, ViewLine, ViewSegment } from "@amira/api"
 import {
   connectDashboardSource,
   createSwarmSource,
@@ -29,9 +29,10 @@ const snapshot = (members: MemberView[]): SwarmSnapshot => ({
   messages: 1,
 })
 
+const segmentText = (part: ViewSegment): string => ("text" in part ? part.text : "")
 const linesText = (lines: ViewLine[]) =>
   lines
-    .map((line) => (line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text))
+    .map((line) => (line.kind === "segments" ? line.parts.map(segmentText).join("") : line.text))
     .join("\n")
 
 const textOf = (details: ReturnType<DashboardSource["details"]>, key: "summary" | "logs") =>

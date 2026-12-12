@@ -44,6 +44,12 @@ export interface SwarmSettings {
   limits: SwarmLimits
   /** Optional workflow.runner integration; pending starts count against both limits. */
   memberWorkflows: MemberWorkflowSettings
+  /**
+   * How members' non-urgent messages to the commander are delivered: collected and sent together
+   * after `maxWaitMs`, or flushed at once by an urgent message or the swarm's end. Off delivers
+   * every message at once, as before.
+   */
+  commanderDigest: { enabled: boolean; maxWaitMs: number }
 }
 
 const positive = (v: unknown): number | undefined =>
@@ -56,6 +62,7 @@ export function readSettings(raw: unknown, report: (problem: string) => void = (
     enabled: s.confirm === false ? "always" : s.confirm === true ? "ask" : "mode",
     limits: { ...DEFAULT_LIMITS },
     memberWorkflows: { enabled: true, maxRunning: 3, maxPerMember: 1 },
+    commanderDigest: { enabled: true, maxWaitMs: 300_000 },
   }
   if (s.enabled !== undefined) {
     if (s.enabled === "mode" || s.enabled === "ask" || s.enabled === "always" || s.enabled === "never")
@@ -105,6 +112,22 @@ export function readSettings(raw: unknown, report: (problem: string) => void = (
         if (n) out.memberWorkflows[key] = n
         else report(`"extensions.swarm.memberWorkflows.${key}" must be a whole number of at least 1`)
       }
+    }
+  }
+  if (s.commanderDigest !== undefined) {
+    const d = s.commanderDigest
+    if (d === false || d === true || (d && typeof d === "object" && !Array.isArray(d))) {
+      const values = d && typeof d === "object" ? (d as Record<string, unknown>) : {}
+      if (d === false || values.enabled === false) out.commanderDigest.enabled = false
+      else if (values.enabled !== undefined && typeof values.enabled !== "boolean")
+        report('"extensions.swarm.commanderDigest.enabled" must be true or false')
+      const seconds = positive(values.maxWaitSeconds)
+      if (values.maxWaitSeconds !== undefined && !seconds)
+        report('"extensions.swarm.commanderDigest.maxWaitSeconds" must be a whole number of at least 1')
+      // setTimeout overflows/wraps past 2^31-1 ms; clamp so a huge wait still means "at the end".
+      if (seconds) out.commanderDigest.maxWaitMs = Math.min(seconds * 1000, 2_147_483_647)
+    } else {
+      report('"extensions.swarm.commanderDigest" must be true, false or an object with "maxWaitSeconds"')
     }
   }
   const budget = limits.budget
