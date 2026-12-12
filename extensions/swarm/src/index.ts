@@ -284,6 +284,7 @@ export function createSwarmExtension(): Extension {
             goal,
             members,
             limits,
+            commanderDigest: s.commanderDigest,
             group,
             ...(runner || l.owner
               ? {
@@ -322,13 +323,25 @@ export function createSwarmExtension(): Extension {
                 if (session?.info().id !== owner) return undefined
                 return session.subagents?.().find((child) => child.id === id)?.usage
               },
-              toCommander: (from, text) => {
-                if (entry?.orphaned) return
+              toCommander: (messages) => {
+                if (entry?.orphaned || !messages.length) return
+                if (messages.length === 1) {
+                  const { from, text } = messages[0]!
+                  l.expectNotice?.()?.deliver(
+                    notice(
+                      `[swarm ${id} · message from ${from}] ${text}\n\n(If it needs an answer, give it with the swarm tool: action "message", to "${from}". Otherwise just end your turn.)`,
+                      `✉️ swarm · ${from}: ${clip(oneLine(text), 160)}`,
+                    ),
+                  )
+                  return
+                }
+                const names = [...new Set(messages.map((m) => m.from))]
+                const body =
+                  `[swarm ${id} · ${messages.length} messages from members]` +
+                  messages.map((m) => `\n\n[from ${m.from}] ${m.text}`).join("") +
+                  `\n\n(If any needs an answer, answer it with the swarm tool: action message, to the member. Otherwise just end your turn.)`
                 l.expectNotice?.()?.deliver(
-                  notice(
-                    `[swarm ${id} · message from ${from}] ${text}\n\n(If it needs an answer, give it with the swarm tool: action "message", to "${from}". Otherwise just end your turn.)`,
-                    `✉️ swarm · ${from}: ${clip(oneLine(text), 160)}`,
-                  ),
+                  notice(body, `✉️ swarm · ${messages.length} messages from ${clip(names.join(", "), 160)}`),
                 )
               },
               askStuck: async (question, signal) => {

@@ -53,6 +53,7 @@ const inbox = (req: ModelRequest) =>
     .map(textOf)
     .join("\n")
 const send = (to: string, text: string) => ({ name: "send_message", args: { to, text } })
+const sendUrgent = (to: string, text: string) => ({ name: "send_message", args: { to, text, urgent: true } })
 const write = (key: string, value: string) => ({ name: "blackboard_write", args: { key, value } })
 
 async function until(done: () => boolean, ms = 10_000) {
@@ -80,7 +81,12 @@ function direct(
   members: MemberSpec[],
   limits: Partial<SwarmLimits> = {},
   hooks: ConstructorParameters<typeof Swarm>[0]["hooks"] = {},
-  opts: { tools?: ToolDefinition[]; maxConcurrent?: number; budget?: Budget } = {},
+  opts: {
+    tools?: ToolDefinition[]
+    maxConcurrent?: number
+    budget?: Budget
+    commanderDigest?: { enabled: boolean; maxWaitMs: number }
+  } = {},
 ) {
   const { ai, mock } = makeAi(reply)
   const bus = new EventBus()
@@ -108,6 +114,7 @@ function direct(
     members,
     limits: { ...DEFAULT_LIMITS, ...limits },
     group,
+    ...(opts.commanderDigest ? { commanderDigest: opts.commanderDigest } : {}),
     hooks: { record: (r) => void records.push(r), ...hooks },
   })
   return { swarm, mock, tree, records, root }
@@ -813,6 +820,27 @@ test("settings: bad values are reported and ignored; a start can only lower the 
   expect(readSettings({ enabled: "never", confirm: false }).enabled).toBe("never")
   expect(readSettings({ confirm: true }).enabled).toBe("ask")
   expect(quiet).toEqual([])
+  // The commander digest: on by default (5 minutes); false turns it off.
+  expect(readSettings(undefined).commanderDigest).toEqual({ enabled: true, maxWaitMs: 300_000 })
+  expect(readSettings({ commanderDigest: false }).commanderDigest).toEqual({
+    enabled: false,
+    maxWaitMs: 300_000,
+  })
+  expect(readSettings({ commanderDigest: true }).commanderDigest).toEqual({
+    enabled: true,
+    maxWaitMs: 300_000,
+  })
+  expect(readSettings({ commanderDigest: { maxWaitSeconds: 60 } }).commanderDigest).toEqual({
+    enabled: true,
+    maxWaitMs: 60_000,
+  })
+  const digestProblems: string[] = []
+  expect(
+    readSettings({ commanderDigest: "sometimes" }, (p) => void digestProblems.push(p)).commanderDigest,
+  ).toEqual({ enabled: true, maxWaitMs: 300_000 })
+  expect(digestProblems).toEqual([
+    '"extensions.swarm.commanderDigest" must be true, false or an object with "maxWaitSeconds"',
+  ])
 })
 
 // ---- review fixes ----
@@ -1016,6 +1044,9 @@ test("the commander's replies count and are no progress: a member-commander loop
         swarm: {
           confirm: false,
           enabled: "always",
+          // The loop this test checks needs its replies at once; with the digest on, a's question
+          // would only be flushed when the swarm ends.
+          commanderDigest: false,
           limits: { noProgressRounds: 2, maxPairExchanges: 1000 },
         },
       },
@@ -1592,4 +1623,113 @@ test("idle member elapsed stays frozen while another member is working", async (
     release()
     await swarm.stop("test cleanup")
   }
+})
+
+test("non-urgent messages to the commander are collected and delivered together at the end, before the report", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  const order: string[] = []
+  const { swarm } = direct(
+    (req) => {
+      if (lastIsResult(req)) return { text: "ok" }
+      if (who(req) === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "first"), send("commander", "second")], delayMs: 10 }
+      return { text: "idle" }
+    },
+    pair,
+    {},
+    {
+      toCommander: (messages) => {
+        delivered.push(messages)
+        order.push("digest")
+      },
+    },
+    { commanderDigest: { enabled: true, maxWaitMs: 300_000 } },
+  )
+  void swarm.done.then(() => void order.push("report"))
+  const report = await swarm.done
+  expect(report.reason).toContain("idle")
+  expect(delivered).toEqual([
+    [
+      { from: "a", text: "first" },
+      { from: "a", text: "second" },
+    ],
+  ])
+  expect(order).toEqual(["digest", "report"])
+})
+
+test("an urgent message to the commander flushes the collected digest at once, in order", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  const { swarm } = direct(
+    (req) => {
+      if (lastIsResult(req)) return { text: "ok" }
+      if (who(req) === "a" && !lastText(req).includes("[message"))
+        return {
+          toolCalls: [send("commander", "first"), sendUrgent("commander", "urgent one"), send("b", "note")],
+        }
+      return { text: "idle" }
+    },
+    pair,
+    {},
+    { toCommander: (messages) => void delivered.push(messages) },
+    { commanderDigest: { enabled: true, maxWaitMs: 300_000 } },
+  )
+  // Urgent flushes at once, so by the time a has sent everything the digest is delivered.
+  await until(() => delivered.length === 1)
+  expect(swarm.state).toBe("running")
+  expect(delivered).toEqual([
+    [
+      { from: "a", text: "first" },
+      { from: "a", text: "urgent one" },
+    ],
+  ])
+  await swarm.done
+  expect(delivered).toHaveLength(1)
+})
+
+test("a collected message reaches the commander after maxWaitMs", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  let releaseB = false
+  const { swarm } = direct(
+    (req) => {
+      if (lastIsResult(req)) return { text: "ok" }
+      if (who(req) === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "waiting")] }
+      if (who(req) === "b" && !releaseB) return { text: "b busy", delayMs: 400 }
+      return { text: "idle" }
+    },
+    pair,
+    {},
+    { toCommander: (messages) => void delivered.push(messages) },
+    { commanderDigest: { enabled: true, maxWaitMs: 20 } },
+  )
+  await until(() => delivered.length === 1)
+  expect(delivered).toEqual([[{ from: "a", text: "waiting" }]])
+  expect(swarm.state).toBe("running")
+  releaseB = true
+  await swarm.done
+  expect(delivered).toHaveLength(1)
+})
+
+test("with the digest disabled each message reaches the commander at once, as a one-element array", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  let releaseB = false
+  const { swarm } = direct(
+    (req) => {
+      if (lastIsResult(req)) return { text: "ok" }
+      if (who(req) === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "one"), send("commander", "two")] }
+      if (who(req) === "b" && !releaseB) return { text: "b busy", delayMs: 400 }
+      return { text: "idle" }
+    },
+    pair,
+    {},
+    { toCommander: (messages) => void delivered.push(messages) },
+    { commanderDigest: { enabled: false, maxWaitMs: 300_000 } },
+  )
+  await until(() => delivered.length === 2)
+  expect(delivered).toEqual([[{ from: "a", text: "one" }], [{ from: "a", text: "two" }]])
+  expect(swarm.state).toBe("running")
+  releaseB = true
+  await swarm.done
+  expect(delivered).toHaveLength(2)
 })

@@ -44,6 +44,12 @@ export interface SwarmSettings {
   limits: SwarmLimits
   /** Optional workflow.runner integration; pending starts count against both limits. */
   memberWorkflows: MemberWorkflowSettings
+  /**
+   * How members' non-urgent messages to the commander are delivered: collected and sent together
+   * after `maxWaitMs`, or flushed at once by an urgent message or the swarm's end. Off delivers
+   * every message at once, as before.
+   */
+  commanderDigest: { enabled: boolean; maxWaitMs: number }
 }
 
 const positive = (v: unknown): number | undefined =>
@@ -56,6 +62,7 @@ export function readSettings(raw: unknown, report: (problem: string) => void = (
     enabled: s.confirm === false ? "always" : s.confirm === true ? "ask" : "mode",
     limits: { ...DEFAULT_LIMITS },
     memberWorkflows: { enabled: true, maxRunning: 3, maxPerMember: 1 },
+    commanderDigest: { enabled: true, maxWaitMs: 300_000 },
   }
   if (s.enabled !== undefined) {
     if (s.enabled === "mode" || s.enabled === "ask" || s.enabled === "always" || s.enabled === "never")
@@ -105,6 +112,21 @@ export function readSettings(raw: unknown, report: (problem: string) => void = (
         if (n) out.memberWorkflows[key] = n
         else report(`"extensions.swarm.memberWorkflows.${key}" must be a whole number of at least 1`)
       }
+    }
+  }
+  if (s.commanderDigest !== undefined) {
+    if (s.commanderDigest === false) out.commanderDigest.enabled = false
+    else if (s.commanderDigest === true) out.commanderDigest.enabled = true
+    else if (
+      s.commanderDigest &&
+      typeof s.commanderDigest === "object" &&
+      !Array.isArray(s.commanderDigest) &&
+      positive((s.commanderDigest as Record<string, unknown>).maxWaitSeconds)
+    ) {
+      out.commanderDigest.maxWaitMs =
+        positive((s.commanderDigest as Record<string, unknown>).maxWaitSeconds)! * 1000
+    } else {
+      report('"extensions.swarm.commanderDigest" must be true, false or an object with "maxWaitSeconds"')
     }
   }
   const budget = limits.budget
