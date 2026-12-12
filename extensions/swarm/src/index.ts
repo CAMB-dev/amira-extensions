@@ -286,6 +286,7 @@ export function createSwarmExtension(): Extension {
             members,
             limits,
             commanderDigest: s.commanderDigest,
+            tracksCommanderTurns: true,
             group,
             ...(runner || l.owner
               ? {
@@ -768,6 +769,9 @@ export function createSwarmExtension(): Extension {
       changed()
     })
     api.on("turn.end", (e) => {
+      // A commander's turn ended: a swarm waiting for it to handle its members' messages may end.
+      for (const l of swarms.values())
+        if (l.swarm.live && l.owner === e.sessionId) l.swarm.commanderTurnEnded()
       // `/swarm <goal>` lets the start of the turn it asked for through, not a later one.
       if (e.parentSessionId === undefined && (!root || e.sessionId === root)) requested = false
     })

@@ -115,16 +115,17 @@ export function readSettings(raw: unknown, report: (problem: string) => void = (
     }
   }
   if (s.commanderDigest !== undefined) {
-    if (s.commanderDigest === false) out.commanderDigest.enabled = false
-    else if (s.commanderDigest === true) out.commanderDigest.enabled = true
-    else if (
-      s.commanderDigest &&
-      typeof s.commanderDigest === "object" &&
-      !Array.isArray(s.commanderDigest) &&
-      positive((s.commanderDigest as Record<string, unknown>).maxWaitSeconds)
-    ) {
-      out.commanderDigest.maxWaitMs =
-        positive((s.commanderDigest as Record<string, unknown>).maxWaitSeconds)! * 1000
+    const d = s.commanderDigest
+    if (d === false || d === true || (d && typeof d === "object" && !Array.isArray(d))) {
+      const values = d && typeof d === "object" ? (d as Record<string, unknown>) : {}
+      if (d === false || values.enabled === false) out.commanderDigest.enabled = false
+      else if (values.enabled !== undefined && typeof values.enabled !== "boolean")
+        report('"extensions.swarm.commanderDigest.enabled" must be true or false')
+      const seconds = positive(values.maxWaitSeconds)
+      if (values.maxWaitSeconds !== undefined && !seconds)
+        report('"extensions.swarm.commanderDigest.maxWaitSeconds" must be a whole number of at least 1')
+      // setTimeout overflows/wraps past 2^31-1 ms; clamp so a huge wait still means "at the end".
+      if (seconds) out.commanderDigest.maxWaitMs = Math.min(seconds * 1000, 2_147_483_647)
     } else {
       report('"extensions.swarm.commanderDigest" must be true, false or an object with "maxWaitSeconds"')
     }

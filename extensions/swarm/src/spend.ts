@@ -20,8 +20,12 @@ export function swarmSpend(members: { cost?: number; tokens?: number }[]): Swarm
   return { ...(cost !== undefined ? { cost } : {}), costPartial, ...(tokens !== undefined ? { tokens } : {}) }
 }
 
-const tokenCount = (n: number) =>
-  n < 1000 ? `${n}` : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`
+// Round into the next unit instead of showing 1000k (999_999 would round to 1000k).
+const tokenCount = (n: number) => {
+  if (n < 1000) return `${n}`
+  if (n < 999_500) return `${Math.round(n / 1000)}k`
+  return `${(n / 1_000_000).toFixed(1)}M`
+}
 
 /** "$0.42 · 1.3M tokens", "≥$0.42 · ..." when partial, "cost unknown · 12k tokens", or "" when nothing is known. */
 export function spendText(spend: SwarmSpend): string {

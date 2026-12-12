@@ -191,6 +191,11 @@ export interface SwarmOptions {
   hooks?: SwarmHooks
   /** How members' non-urgent messages to the commander are collected; on by default. */
   commanderDigest?: { enabled: boolean; maxWaitMs: number }
+  /**
+   * The host reports the end of each commander turn (`commanderTurnEnded`). Then the swarm does
+   * not end while the commander is handling messages it was just given, so it can still answer.
+   */
+  tracksCommanderTurns?: boolean
   /** Bound runs expose a disabled tool with a reason when the optional service is incompatible. */
   workflows?: { runner?: WorkflowRunner; limits: MemberWorkflowSettings; bound?: BoundWorkflow }
 }
@@ -293,6 +298,11 @@ export class Swarm {
   #digest: { from: string; text: string }[] = []
   #digestTimer: ReturnType<typeof setTimeout> | undefined
   #commanderDigest: { enabled: boolean; maxWaitMs: number }
+  #tracksCommanderTurns: boolean
+  /** Messages went to the commander and its turn handling them has not ended yet. */
+  #awaitingCommander = false
+  /** Gives up waiting for that turn (a lost event must not keep the swarm forever). */
+  #awaitTimer: ReturnType<typeof setTimeout> | undefined
   #workflows?: MemberWorkflows
 
   constructor(opts: SwarmOptions) {
@@ -302,6 +312,7 @@ export class Swarm {
     this.#group = opts.group
     this.#hooks = opts.hooks ?? {}
     this.#commanderDigest = opts.commanderDigest ?? { enabled: true, maxWaitMs: 300_000 }
+    this.#tracksCommanderTurns = opts.tracksCommanderTurns ?? false
     this.done = new Promise((resolve) => {
       this.#resolve = resolve
     })
@@ -459,7 +470,11 @@ export class Swarm {
     this.#record({ type: "message", swarm: this.id, from, to: "all", text: body, at: Date.now() })
     this.#log({ kind: "message", from, to: "all", text: body })
     for (const m of to)
-      this.#hand(m, `[message from the ${from}, to every member] ${body}`, `✉️ ${from} → all: ${body}`)
+      this.#hand(
+        m,
+        `(you are ${m.spec.name}) [message from the ${from}, to every member] ${body}`,
+        `✉️ ${from} → all: ${body}`,
+      )
     return to.length
   }
 
@@ -696,7 +711,31 @@ export class Swarm {
     }
     if (!this.#digest.length) return
     const messages = this.#digest.splice(0)
-    this.#hooks.toCommander?.(messages)
+    // A throwing hook (notably from the digest timer) must not escape and stop the swarm.
+    try {
+      this.#hooks.toCommander?.(messages)
+    } catch {
+      // Delivery is best effort; the messages are recorded in the session.
+      return
+    }
+    if (this.#tracksCommanderTurns && this.live) {
+      this.#awaitingCommander = true
+      if (this.#awaitTimer) clearTimeout(this.#awaitTimer)
+      this.#awaitTimer = setTimeout(() => this.commanderTurnEnded(), this.#commanderDigest.maxWaitMs)
+      this.#awaitTimer.unref?.()
+    }
+  }
+
+  /**
+   * The commander (the session that started the swarm) ended a turn. If it was handling
+   * messages from members, the swarm may end now when everything is quiet and nothing came back.
+   */
+  commanderTurnEnded() {
+    if (!this.#awaitingCommander) return
+    this.#awaitingCommander = false
+    if (this.#awaitTimer) clearTimeout(this.#awaitTimer)
+    this.#awaitTimer = undefined
+    this.#check()
   }
 
   #deliver(from: string, m: Member, text: string) {
@@ -704,7 +743,8 @@ export class Swarm {
     this.#record({ type: "message", swarm: this.id, from, to: m.spec.name, text, at })
     this.#log({ kind: "message", from, to: m.spec.name, text })
     const who = from === "user" ? "the user" : from === "commander" ? "the commander" : from
-    this.#hand(m, `[message from ${who}] ${text}`, `✉️ ${from}: ${text}`)
+    // The identity is repeated on every wake-up: after a compaction the first message may be gone.
+    this.#hand(m, `(you are ${m.spec.name}) [message from ${who}] ${text}`, `✉️ ${from}: ${text}`)
   }
 
   /** Hands a message to a member, or holds it while the member (or the swarm) is paused. */
@@ -891,6 +931,8 @@ export class Swarm {
     if (this.#state !== "running" || this.#chatter === 0) return
     if (this.#idleTurns < this.limits.noProgressRounds * live) return
     this.#state = "paused"
+    // The user's question shows the members' collected messages first.
+    this.#flushDigest()
     const question = `The swarm "${clip(this.goal, 60)}" went ${plural(this.limits.noProgressRounds, "round")} with messages but no blackboard change or finished part. Keep it going?`
     this.#log({ kind: "note", text: `paused: ${this.limits.noProgressRounds} rounds without progress` })
     const ask = this.#hooks.askStuck
@@ -924,11 +966,16 @@ export class Swarm {
       return
     }
     if (all.every((m) => (m.child.state === "idle" || m.child.state === "ended") && !this.#inFlight(m))) {
+      // Messages collected for the commander are not in flight to a member, but the commander
+      // gets its chance to answer them before the swarm ends: hand them over now, and (when the
+      // host reports commander turns) wait for the turn that handles them.
+      this.#flushDigest()
+      if (this.#awaitingCommander) return
       this.#checking = true
       // Once more after anything that is already on its way (a state event, a send).
       setTimeout(() => {
         this.#checking = false
-        if (!this.live || this.#asking) return
+        if (!this.live || this.#asking || this.#awaitingCommander) return
         const quiet = all.every(
           (m) => (m.child.state === "idle" || m.child.state === "ended") && !this.#inFlight(m),
         )
@@ -942,6 +989,9 @@ export class Swarm {
     if (!this.live) return
     // Nothing collected for the commander is lost, and it arrives before the final report.
     this.#flushDigest()
+    this.#awaitingCommander = false
+    if (this.#awaitTimer) clearTimeout(this.#awaitTimer)
+    this.#awaitTimer = undefined
     this.#state = "ending"
     this.#endReason = reason
     this.#asking?.abort()
@@ -1115,7 +1165,7 @@ export function reportText(r: SwarmReport): string {
   const spent = spendText(swarmSpend(r.members))
   const lines = [
     `Swarm ${r.id} ended: ${r.reason}.`,
-    ...(spent ? [`Spent: ${spent} (members only).`] : []),
+    ...(spent ? [`Spent: ${spent} (members only; your own turns are not counted).`] : []),
     `Goal: ${r.goal}`,
     `${plural(r.members.length, "member")}, ${plural(r.messages, "message")}, ${r.tokens} tokens, ${Math.round(r.durationMs / 1000)}s.${r.undelivered ? ` ${plural(r.undelivered, "message")} never reached its member.` : ""}`,
     "",

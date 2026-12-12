@@ -262,10 +262,13 @@ test("tool broadcast attributes one recorded message to the commander and charge
   expect(textOf(await h.execute({ action: "message", to: "ALL", text: "Share findings" }))).toBe(
     "Sent to all (2 members).",
   )
-  for (const inbox of h.inboxes.values()) {
+  for (const [name, inbox] of h.inboxes) {
     expect(inbox).toHaveLength(1)
     expect(inbox[0]!.content).toEqual([
-      { type: "text", text: "[message from the commander, to every member] Share findings" },
+      {
+        type: "text",
+        text: `(you are ${name}) [message from the commander, to every member] Share findings`,
+      },
     ])
   }
   expect(h.records.filter((record) => record.type === "message")).toEqual([
@@ -502,7 +505,7 @@ for (const status of ["done", "error"]) {
     expect(h.inboxes.get("writer")![0]!.content).toEqual([
       {
         type: "text",
-        text: `[message from workflow] Workflow wf1 (check) ${status}.\n${status === "error" ? "Error: check output" : 'Result: "check output"'}`,
+        text: `(you are writer) [message from workflow] Workflow wf1 (check) ${status}.\n${status === "error" ? "Error: check output" : 'Result: "check output"'}`,
       },
     ])
     expect(h.records.filter((record) => record.type === "board").map((record) => record.write.value)).toEqual(

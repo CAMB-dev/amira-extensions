@@ -136,7 +136,7 @@ test("header shows a partial swarm spend when only some member costs are known",
   )
   const bar = nodes(node).find((n) => n.type === "bar")!
   if (bar.type !== "bar") throw new Error("Expected semantic header bar")
-  expect(bar.left.map((p) => p.text).join("")).toBe("Swarm sw1 · * working · 10s · ≥$0.42 · 1.0M tokens")
+  expect(bar.left.map(segmentText).join("")).toBe("Swarm sw1 · * working · 10s · ≥$0.42 · 1.0M tokens")
 })
 
 for (const [width, more, identityVisible] of [

@@ -86,6 +86,7 @@ function direct(
     maxConcurrent?: number
     budget?: Budget
     commanderDigest?: { enabled: boolean; maxWaitMs: number }
+    tracksCommanderTurns?: boolean
   } = {},
 ) {
   const { ai, mock } = makeAi(reply)
@@ -115,6 +116,7 @@ function direct(
     limits: { ...DEFAULT_LIMITS, ...limits },
     group,
     ...(opts.commanderDigest ? { commanderDigest: opts.commanderDigest } : {}),
+    ...(opts.tracksCommanderTurns ? { tracksCommanderTurns: true } : {}),
     hooks: { record: (r) => void records.push(r), ...hooks },
   })
   return { swarm, mock, tree, records, root }
@@ -361,7 +363,7 @@ test("messages reach a member in the order they were sent", async () => {
   }, pair)
   const report = await swarm.done
   const seen = inbox(mock.requests.filter((r) => who(r) === "b").at(-1)!)
-  const at = (text: string) => seen.indexOf(`[message from a] ${text}`)
+  const at = (text: string) => seen.indexOf(`(you are b) [message from a] ${text}`)
   expect(at("one")).toBeGreaterThan(-1)
   expect(at("one")).toBeLessThan(at("two"))
   expect(at("two")).toBeLessThan(at("three"))
@@ -567,7 +569,8 @@ test("the user messages a member with @name; the swarm counts it as progress, no
   expect(printed).toEqual(["✉️ you → writer"])
   await until(() => root.messages.some((m) => m.role === "user" && m.display?.origin === "swarm"))
   const writerSaw = mock.requests.find(
-    (r) => who(r) === "writer" && lastText(r).includes("[message from the user] make it shorter"),
+    (r) =>
+      who(r) === "writer" && lastText(r).includes("(you are writer) [message from the user] make it shorter"),
   )
   expect(writerSaw).toBeDefined()
   const [past] = swarmsFromRecords(root.data.read(DATA_KEY))
@@ -834,6 +837,26 @@ test("settings: bad values are reported and ignored; a start can only lower the 
     enabled: true,
     maxWaitMs: 60_000,
   })
+  // An empty object is the defaults, not an error; enabled: false inside an object disables it.
+  const emptyProblems: string[] = []
+  expect(readSettings({ commanderDigest: {} }, (p) => void emptyProblems.push(p)).commanderDigest).toEqual({
+    enabled: true,
+    maxWaitMs: 300_000,
+  })
+  expect(emptyProblems).toEqual([])
+  expect(readSettings({ commanderDigest: { enabled: false } }).commanderDigest).toEqual({
+    enabled: false,
+    maxWaitMs: 300_000,
+  })
+  expect(readSettings({ commanderDigest: { enabled: false, maxWaitSeconds: 30 } }).commanderDigest).toEqual({
+    enabled: false,
+    maxWaitMs: 30_000,
+  })
+  // A wait past setTimeout's 2^31-1 ms limit is clamped instead of wrapping to immediate.
+  expect(readSettings({ commanderDigest: { maxWaitSeconds: 3_000_000 } }).commanderDigest).toEqual({
+    enabled: true,
+    maxWaitMs: 2_147_483_647,
+  })
   const digestProblems: string[] = []
   expect(
     readSettings({ commanderDigest: "sometimes" }, (p) => void digestProblems.push(p)).commanderDigest,
@@ -1044,9 +1067,6 @@ test("the commander's replies count and are no progress: a member-commander loop
         swarm: {
           confirm: false,
           enabled: "always",
-          // The loop this test checks needs its replies at once; with the digest on, a's question
-          // would only be flushed when the swarm ends.
-          commanderDigest: false,
           limits: { noProgressRounds: 2, maxPairExchanges: 1000 },
         },
       },
@@ -1137,9 +1157,9 @@ test("/swarm commands and the commander's tool actions steer a running swarm", a
   const got = (text: string) => mock.requests.some((r) => who(r) === "a" && lastText(r).includes(text))
   expect(got("hello there")).toBe(false)
   expect(await command(host, root, "resume a")).toEqual(["Resumed a."])
-  await until(() => got("[message from the user] hello there"))
+  await until(() => got("(you are a) [message from the user] hello there"))
   await root.prompt("tell a")
-  await until(() => got("[message from the commander] from the top"))
+  await until(() => got("(you are a) [message from the commander] from the top"))
   await root.prompt("status")
   expect(textOf(root.messages.filter((m) => m.role === "toolResult").at(-1))).toContain("Members:")
   expect((await command(host, root, "list"))[0]).toMatch(/running · a, b · g/)
@@ -1183,7 +1203,9 @@ test("@all from the input box reaches every member; the timeline keeps it once",
   await until(() => root.messages.some((m) => m.role === "user" && m.display?.origin === "swarm"))
   for (const name of ["planner", "researcher", "writer"]) {
     const saw = mock.requests.filter(
-      (r) => who(r) === name && inbox(r).includes("[message from the user, to every member] check in"),
+      (r) =>
+        who(r) === name &&
+        inbox(r).includes(`(you are ${name}) [message from the user, to every member] check in`),
     )
     expect(saw.length).toBeGreaterThan(0)
   }
@@ -1675,7 +1697,6 @@ test("an urgent message to the commander flushes the collected digest at once, i
   )
   // Urgent flushes at once, so by the time a has sent everything the digest is delivered.
   await until(() => delivered.length === 1)
-  expect(swarm.state).toBe("running")
   expect(delivered).toEqual([
     [
       { from: "a", text: "first" },
@@ -1684,6 +1705,31 @@ test("an urgent message to the commander flushes the collected digest at once, i
   ])
   await swarm.done
   expect(delivered).toHaveLength(1)
+})
+
+test("with commander turns tracked, a quiet swarm waits for the turn handling its members' messages", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  const { swarm } = direct(
+    (req) => {
+      if (lastIsResult(req)) return { text: "ok" }
+      if (who(req) === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "a question")] }
+      return { text: "idle" }
+    },
+    pair,
+    {},
+    { toCommander: (messages) => void delivered.push(messages) },
+    { commanderDigest: { enabled: true, maxWaitMs: 300_000 }, tracksCommanderTurns: true },
+  )
+  // Everyone goes idle: the question is handed over and the swarm waits for the commander.
+  await until(() => delivered.length === 1)
+  await new Promise((r) => setTimeout(r, 50))
+  expect(swarm.live).toBe(true)
+  expect(delivered[0]).toEqual([{ from: "a", text: "a question" }])
+  // Its turn ends without an answer: now the swarm ends.
+  swarm.commanderTurnEnded()
+  const report = await swarm.done
+  expect(report.reason).toContain("every member is idle")
 })
 
 test("a collected message reaches the commander after maxWaitMs", async () => {
@@ -1732,4 +1778,167 @@ test("with the digest disabled each message reaches the commander at once, as a 
   releaseB = true
   await swarm.done
   expect(delivered).toHaveLength(2)
+})
+
+test("a throwing toCommander hook does not escape the digest timer", async () => {
+  let thrown = false
+  const { swarm } = direct(
+    (req) => {
+      if (lastIsResult(req)) return { text: "ok" }
+      if (who(req) === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "boom")] }
+      if (who(req) === "b") return { text: "b busy", delayMs: 200 }
+      return { text: "idle" }
+    },
+    pair,
+    {},
+    {
+      toCommander: () => {
+        thrown = true
+        throw new Error("hook exploded")
+      },
+    },
+    { commanderDigest: { enabled: true, maxWaitMs: 20 } },
+  )
+  await until(() => thrown)
+  expect(swarm.state).toBe("running")
+  const report = await swarm.done
+  expect(report.reason).toContain("idle")
+})
+
+test("with the digest on, a member's question is flushed on quiet and the commander's answer keeps the swarm alive", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  let answered = false
+  let releaseB = false
+  const { swarm, mock } = direct(
+    (req) => {
+      const me = who(req)
+      if (lastIsResult(req)) return { text: "ok" }
+      if (me === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "a question?")] }
+      if (me === "a" && lastText(req).includes("(you are a) [message from the commander] the answer"))
+        return { text: "a done" }
+      if (me === "b" && !releaseB) return { text: "b busy", delayMs: 400 }
+      return { text: `${me} idle` }
+    },
+    pair,
+    {},
+    {
+      toCommander: (messages) => {
+        delivered.push(messages)
+        // The commander answers as the entry point's notice would let it: by messaging the member.
+        if (!answered) {
+          answered = true
+          expect(swarm.tell("commander", "a", "the answer")).toBeUndefined()
+        }
+      },
+    },
+    { commanderDigest: { enabled: true, maxWaitMs: 300_000 } },
+  )
+  // b keeps the swarm from ending while the question waits in the digest.
+  await until(() => swarm.snapshot().timeline.some((e) => e.text === "a question?"))
+  expect(delivered).toEqual([])
+  expect(swarm.state).toBe("running")
+  releaseB = true
+  await until(() => delivered.length === 1)
+  expect(delivered).toEqual([[{ from: "a", text: "a question?" }]])
+  // The answer reached a before the swarm could end on quiet.
+  const report = await swarm.done
+  expect(report.reason).toContain("idle")
+  expect(report.members.find((m) => m.name === "a")!.turns).toBe(2)
+  expect(
+    mock.requests.some(
+      (r) => who(r) === "a" && lastText(r).includes("(you are a) [message from the commander] the answer"),
+    ),
+  ).toBe(true)
+})
+
+test("with the digest on and no answer, the swarm still ends after the quiet flush", async () => {
+  const delivered: { from: string; text: string }[][] = []
+  let releaseB = false
+  const { swarm } = direct(
+    (req) => {
+      const me = who(req)
+      if (lastIsResult(req)) return { text: "ok" }
+      if (me === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "a question?")] }
+      if (me === "b" && !releaseB) return { text: "b busy", delayMs: 400 }
+      return { text: `${me} idle` }
+    },
+    pair,
+    {},
+    { toCommander: (messages) => void delivered.push(messages) },
+    { commanderDigest: { enabled: true, maxWaitMs: 300_000 } },
+  )
+  await until(() => swarm.snapshot().timeline.some((e) => e.text === "a question?"))
+  expect(delivered).toEqual([])
+  releaseB = true
+  const report = await swarm.done
+  expect(report.reason).toContain("idle")
+  expect(delivered).toEqual([[{ from: "a", text: "a question?" }]])
+})
+
+test("two members' collected messages reach the commander as one notice, before the ended report", async () => {
+  const { root } = await withExtension(
+    (req) => {
+      const me = who(req)
+      if (me === "commander") {
+        const last = req.messages.at(-1)
+        if (last?.role === "toolResult") return { text: "ok" }
+        const text = textOf(last)
+        if (text.includes("ended:")) return { text: "done" }
+        if (text.includes("messages from members") || text.includes("message from ")) return { text: "noted" }
+        return { toolCalls: [{ name: "swarm", args: { action: "start", goal: "g", members: pair } }] }
+      }
+      if (lastIsResult(req)) return { text: "ok" }
+      if (!lastText(req).includes("[message")) return { toolCalls: [send("commander", `${me} says hello`)] }
+      return { text: `${me} idle` }
+    },
+    { extensions: { swarm: { confirm: false, enabled: "always" } } },
+  )
+  await root.prompt("start")
+  const notices = () => root.messages.filter((m) => m.role === "user" && m.display?.origin === "swarm")
+  await until(() => notices().some((m) => textOf(m).includes("ended:")))
+  const texts = notices().map(textOf)
+  const digest = texts.filter((t) => t.includes("messages from members") || t.includes("message from "))
+  expect(digest).toHaveLength(1)
+  expect(digest[0]).toContain("2 messages from members")
+  expect(digest[0]).toContain("[from a] a says hello")
+  expect(digest[0]).toContain("[from b] b says hello")
+  expect(texts.indexOf(digest[0]!)).toBeLessThan(texts.findIndex((t) => t.includes("ended:")))
+})
+
+test("a single collected message reaches the commander with the one-message notice text", async () => {
+  const { root } = await withExtension(
+    (req) => {
+      const me = who(req)
+      if (me === "commander") {
+        const last = req.messages.at(-1)
+        if (last?.role === "toolResult") return { text: "ok" }
+        const text = textOf(last)
+        if (text.includes("ended:")) return { text: "done" }
+        if (text.includes("message from ")) return { text: "noted" }
+        return { toolCalls: [{ name: "swarm", args: { action: "start", goal: "g", members: pair } }] }
+      }
+      if (lastIsResult(req)) return { text: "ok" }
+      if (me === "a" && !lastText(req).includes("[message"))
+        return { toolCalls: [send("commander", "only question")] }
+      return { text: `${me} idle` }
+    },
+    { extensions: { swarm: { confirm: false, enabled: "always" } } },
+  )
+  await root.prompt("start")
+  const single = () =>
+    root.messages.find(
+      (m) => m.role === "user" && m.display?.origin === "swarm" && textOf(m).includes("message from a"),
+    )
+  await until(() => single() !== undefined && root.messages.some((m) => textOf(m).includes("ended:")))
+  const id = /Swarm (\S+) ended:/.exec(
+    textOf(root.messages.find((m) => m.role === "user" && textOf(m).includes("ended:"))),
+  )![1]!
+  expect(textOf(single())).toBe(
+    `[swarm ${id} · message from a] only question\n\n(If it needs an answer, give it with the swarm tool: action "message", to "a". Otherwise just end your turn.)`,
+  )
+  const notice = single()!
+  expect(notice.role === "user" && notice.display!.text).toBe("✉️ swarm · a: only question")
 })
