@@ -385,9 +385,11 @@ test("the vendored KaTeX renders real math, and rejects invalid input", () => {
 
 test("release metadata requires API 0.1.45 and bumps the minor version", async () => {
   const manifest = await Bun.file(new URL("../package.json", import.meta.url)).json()
-  expect(manifest.version).toBe("0.3.0")
+  // Patch releases follow every change: the manifest stays on the 0.3 line and matches the index.
+  expect(manifest.version).toMatch(/^0\.3\.\d+$/)
   expect(manifest.amira.engines).toEqual({ amira: "^0.1.45" })
-  // The repository-wide index is outside this migration's extensions/latex-only scope.
+  const index = await Bun.file(new URL("../../../index.json", import.meta.url)).json()
+  expect(index.extensions.find((entry: { name: string }) => entry.name === "latex").version).toBe(manifest.version)
 })
 
 test("public exports", async () => {
