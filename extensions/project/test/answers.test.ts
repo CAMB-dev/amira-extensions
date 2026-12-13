@@ -6,7 +6,7 @@ import { hostTest, loadHostModule } from "./amira-source.ts"
 interface HostAnswerModule {
   checkAskAnswers(questions: AskQuestion[], value: unknown): string | undefined
 }
-const hostAnswers = await loadHostModule<HostAnswerModule>("packages/core/src/ask-answers.ts", [
+const hostAnswers = await loadHostModule<HostAnswerModule>("packages/host/src/ask-answers.ts", [
   "checkAskAnswers",
 ])
 

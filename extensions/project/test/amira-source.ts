@@ -6,7 +6,7 @@ import { testLaunchCwd } from "./offline.ts"
 
 export type AmiraSource = { root: string; reason?: undefined } | { root?: undefined; reason: string }
 export type HostModule<T> = { module: T; reason?: undefined } | { module?: undefined; reason: string }
-const packageNames = ["core", "api", "ai", "proc"]
+const packageNames = ["core", "host", "api", "ai", "proc"]
 const extensionModules = path.resolve(import.meta.dir, "../node_modules")
 const guidance = "Set AMIRA_SOURCE to an Amira checkout, or run bun run link-amira <checkout>."
 

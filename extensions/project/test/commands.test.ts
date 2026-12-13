@@ -15,6 +15,7 @@ import { ATTACHMENT_KEY, createProjectExtension, panelLines, restoreAttachment, 
 import { conversationLanguage, resolveLanguage } from "../src/language.ts"
 import { createProject, Registry } from "../src/store.ts"
 import { ownedFixture } from "./owned-fixture.ts"
+import { panelLineText, textLines } from "./panel-lines.ts"
 
 const roots: string[] = []
 afterEach(async () => {
@@ -115,7 +116,7 @@ describe("project commands and attachments", () => {
     expect(f.output.some((line) => line.persist && line.text.includes("Attached project Demo project"))).toBe(
       true,
     )
-    const lines = f.panel.render({ sessionId: "main-1", data: f.data(), width: 60, now: 0, collapsed: false })
+    const lines = textLines(f.panel.render({ sessionId: "main-1", data: f.data(), width: 60, now: 0, collapsed: false }))
     expect(lines[0]?.text).toContain("Demo project · iteration 1 · design")
     expect(lines[1]?.text).toContain("/project design")
     expect(
@@ -296,7 +297,7 @@ describe("acceptance command regressions", () => {
     await f.command.run("new 日本語 --language ja", f.ctx)
     await f.command.run("status", f.ctx)
     expect(f.output.at(-1)?.text).toContain("設計")
-    const lines = f.panel.render({ sessionId: "main-1", data: f.data(), width: 60, now: 0, collapsed: false })
+    const lines = textLines(f.panel.render({ sessionId: "main-1", data: f.data(), width: 60, now: 0, collapsed: false }))
     expect(lines.map((line) => line.text).join("\n")).toContain("イテレーション")
     expect(
       conversationLanguage([
@@ -327,13 +328,13 @@ describe("acceptance command regressions", () => {
     expect(
       f.panel
         .render(options)
-        .map((line) => line.text)
+        .map(panelLineText)
         .join("\n"),
     ).toContain("Open design conversation")
     await f.command.run("design", f.ctx)
     const text = f.panel
       .render(options)
-      .map((line) => line.text)
+      .map(panelLineText)
       .join("\n")
     expect(text).not.toContain("/project design")
     expect(text).toContain("F6")

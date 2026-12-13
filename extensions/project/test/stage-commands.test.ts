@@ -12,6 +12,7 @@ import type {
 } from "@amira/api"
 import { createProjectExtension, restoreAttachment } from "../src/index.ts"
 import { createProject, IterationStore, readProject, writeDocument } from "../src/store.ts"
+import { panelLineText } from "./panel-lines.ts"
 
 // These are durable filesystem/command tests, not latency benchmarks. Full Windows
 // repeated-revisit cases can outlive 60s while flushing journals; keep the stale-approval assertions intact.
@@ -107,7 +108,7 @@ async function fixture(language = "en") {
     panelText: () =>
       panel
         .render({ sessionId: id, data, width: 80, now: 0, collapsed: false })
-        .map((l) => l.text)
+        .map(panelLineText)
         .join("\n"),
   }
 }

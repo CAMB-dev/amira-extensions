@@ -17,6 +17,7 @@ import { FileCostPersistence } from "../src/cost-storage.ts"
 import { ATTACHMENT_KEY, createProjectExtension } from "../src/index.ts"
 import { createProject, IterationStore, type Project, readProject } from "../src/store.ts"
 import { zeroUsage } from "./owned-fixture.ts"
+import { panelLineText, textLines } from "./panel-lines.ts"
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -108,7 +109,7 @@ test("cost commands and cached panel expose the project-only cap and durable mai
   expect(
     f.panel
       .render({ sessionId: "main", data: f.data, width: 120, now: 0, collapsed: false })
-      .map((line) => line.text)
+      .map(panelLineText)
       .join("\n"),
   ).toContain("Cap: $10.00")
   await f.command.run("cost cap 5", f.ctx)
@@ -300,7 +301,7 @@ async function restoredFixture() {
     },
     renders: () => renders,
     hostCalls: () => hostCalls,
-    render: () => panel.render({ sessionId: id, data, width: 120, now: 0, collapsed: false }),
+    render: () => textLines(panel.render({ sessionId: id, data, width: 120, now: 0, collapsed: false })),
   }
 }
 

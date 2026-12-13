@@ -24,16 +24,8 @@ export async function frontend(
 ) {
   const {
     ai: { createAi, createMockDialect },
-    core: {
-      Agent,
-      AgentTree,
-      CommandHost,
-      EventBus,
-      ExtensionHost,
-      InterceptorRegistry,
-      SessionStore,
-      ToolRegistry,
-    },
+    core: { Agent, EventBus, InterceptorRegistry, SessionStore, ToolRegistry },
+    host: { AgentTree, CommandHost, ExtensionHost },
     app: { runInteractive },
     files: { fileList },
     builtin: { writeTool, applyPatchTool },
@@ -157,7 +149,7 @@ export async function frontend(
     setup: noProbe,
     files: fileList(async () => []),
     env: {},
-    settings: { margin: 0, marginRows: 0 },
+    settings: { margin: 0, marginRows: 0, panelLayout: "dock" },
     onReady: () => agent.start("startup"),
   })
   const live = () => screen.lines.join("\n")
@@ -172,7 +164,7 @@ export async function frontend(
   const dialog = async (title: string, timeoutMs = 60_000) => {
     try {
       await waitFor(
-        () => host.ui.pending[0]?.title === title && live().includes(`╭ ${title}`),
+        () => host.ui.pending[0]?.title === title && live().includes(`╭─ ${title}`),
         `fullscreen visible dialog: ${title}`,
         timeoutMs,
       )
@@ -191,7 +183,17 @@ export async function frontend(
     await waitFor(() => host.ui.pending.length === 0, "dialog dismissed", 20_000)
     await idle()
   }
-  const command = async (text: string, output: string | readonly string[], timeoutMs = 20_000) => {
+  /**
+   * Runs a /project command and waits for its output. `drawn: false` is for a command that
+   * focuses another conversation right after printing: the host draws the output in the
+   * conversation that ran it, which is no longer on screen, so only its emission is checked.
+   */
+  const command = async (
+    text: string,
+    output: string | readonly string[],
+    timeoutMs = 20_000,
+    options: { drawn?: boolean } = {},
+  ) => {
     const expected = typeof output === "string" ? [output] : output
     const before = outputs.length
     // Only terminal writes after this command count as rendering. Old model/tool
@@ -212,7 +214,9 @@ export async function frontend(
             !commandRunning &&
             !live().includes("esc cancel command") &&
             expected.every(
-              (part) => fresh.some((line) => line.text.includes(part)) && rendered.includes(part),
+              (part) =>
+                fresh.some((line) => line.text.includes(part)) &&
+                (options.drawn === false || rendered.includes(part)),
             )
           )
         },

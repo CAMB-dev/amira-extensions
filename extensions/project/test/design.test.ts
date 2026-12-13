@@ -595,7 +595,8 @@ builtinTest(
   async (builtins) => {
     const { askUserTool } = builtins
     const { createAi, createMockDialect } = await import("@amira/ai")
-    const { Agent, AgentTree, OwnedConversationManager, ToolRegistry } = await import("@amira/core")
+    const { Agent, ToolRegistry } = await import("@amira/core")
+    const { AgentTree, OwnedConversationManager } = await import("@amira/host")
     const f = await fixture()
     const mainHold = Promise.withResolvers<void>()
     const mainStarted = Promise.withResolvers<void>()

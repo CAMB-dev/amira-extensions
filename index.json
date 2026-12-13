@@ -53,7 +53,7 @@
     {
       "name": "project",
       "description": "Experimental project discovery, guided design conversations, durable human decisions, a confirmed stage engine, confined prototypes, spec-driven implementation, acceptance and workflow/swarm execution modes: /project",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "status": "experimental",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/project" },
       "engines": { "amira": "^0.1.64" },

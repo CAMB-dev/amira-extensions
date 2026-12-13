@@ -19,7 +19,8 @@ import {
   type ToolPresenter,
   textResult,
 } from "@amira/api"
-import { Agent, AgentTree, InterceptorRegistry, OwnedConversationManager, ToolRegistry } from "@amira/core"
+import { Agent, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { AgentTree, OwnedConversationManager } from "@amira/host"
 import { disposeAccounting } from "../src/accounting.ts"
 import { type RecordDecisionDetails, recordDecisionPresenter } from "../src/design.ts"
 import { createProjectExtension, restoreAttachment } from "../src/index.ts"
