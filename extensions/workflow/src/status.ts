@@ -1,4 +1,4 @@
-import type { AgentStatusState, ViewRenderOptions, ViewSegment } from "@amira/api"
+import type { AgentStatusState, ViewRenderOptions, ViewTextSegment } from "@amira/api"
 import * as amira from "@amira/api"
 import type { AgentNode } from "./progress.ts"
 
@@ -42,11 +42,11 @@ export function statusBadge(
   agent: Pick<AgentNode, "status" | "note" | "paused" | "idle">,
   opts: ViewRenderOptions,
   pad = true,
-): ViewSegment[] {
+): ViewTextSegment[] {
   return stateBadge(agentStatusState(agent), opts, pad)
 }
 
-export function stateBadge(state: AgentStatusState, opts: ViewRenderOptions, pad = true): ViewSegment[] {
+export function stateBadge(state: AgentStatusState, opts: ViewRenderOptions, pad = true): ViewTextSegment[] {
   const badge = (amira.AGENT_STATUS_BADGES ?? FALLBACK_BADGES)[state]
   return (
     opts.statusBadge?.(state, { pad }) ?? [

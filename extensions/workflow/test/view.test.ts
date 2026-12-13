@@ -125,7 +125,7 @@ function lines(node: UiNode): ViewLine[] {
   return []
 }
 function lineText(line: ViewLine): string {
-  return line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text
+  return line.kind === "segments" ? line.parts.map((part) => ("text" in part ? part.text : "")).join("") : line.text
 }
 function body(node: UiNode): UiNode {
   if (node.type === "row" && node.children[0]?.node.type === "spacer") node = node.children[1]!.node
@@ -222,8 +222,8 @@ for (const [width, more, identityVisible] of [
     if (header.type !== "column") throw new Error("Expected workflow header")
     const bar = header.children[0]!.node
     if (bar.type !== "bar") throw new Error("Expected semantic header bar")
-    const primary = bar.left.map((part) => part.text).join("")
-    const counts = bar.right!.map((part) => part.text).join("")
+    const primary = bar.left.map((part) => ("text" in part ? part.text : "")).join("")
+    const counts = bar.right!.map((part) => ("text" in part ? part.text : "")).join("")
     expect(counts).toBe("working 1 :: done 2")
     expect(primary).toContain("* working :: 10s :: $0.03")
     expect(Bun.stringWidth(primary) + 1 + Bun.stringWidth(counts)).toBeLessThanOrEqual(width - 2)
@@ -381,7 +381,7 @@ for (const [source, expected] of [
     ).toEqual([{ kind: "text", text: "host" }])
     expect(called).toEqual([expected, { pad: true }])
     const fallback = statusBadge(source, context())
-    expect(fallback.map((part) => part.text).join("")).toMatch(new RegExp(`^[.\u007c*ovx] ${expected} *$`))
+    expect(fallback.map((part) => ("text" in part ? part.text : "")).join("")).toMatch(new RegExp(`^[.\u007c*ovx] ${expected} *$`))
     expect(fallback[0]?.kind).toBe(
       (
         {

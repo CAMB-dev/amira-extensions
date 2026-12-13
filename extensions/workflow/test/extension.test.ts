@@ -981,7 +981,7 @@ test("progress: the group's status follows phases, and the view lists agents wit
   expect(statuses.at(-1)).toBe(`${id} · Verify`)
   const renderOptions = { now: Date.now(), width: 80 }
   const lines = t.view.render!({ id }, renderOptions).map((line) =>
-    line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text,
+    line.kind === "segments" ? line.parts.map((part) => ("text" in part ? part.text : "")).join("") : line.text,
   )
   expect(lines[0]).toBe("Explore")
   expect(lines.slice(1, 4)).toEqual(["> v done    api", "  v done    core", "  v done    tui"])

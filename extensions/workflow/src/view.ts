@@ -8,6 +8,7 @@ import type {
   ViewLine,
   ViewRenderOptions,
   ViewSegment,
+  ViewTextSegment,
 } from "@amira/api"
 import { API_VERSION, textCells } from "@amira/api"
 import type { JournalEntry, RunRecord } from "./journal.ts"
@@ -102,6 +103,17 @@ function summary(run: WorkflowViewRun, opts: ViewRenderOptions): ViewLine {
   ])
 }
 
+/** Plain text of a segment; live host kinds (spinner, badge) carry none. */
+const segmentText = (part: ViewSegment): string => ("text" in part ? part.text : "")
+
+/** Plain-text width of a segment, counting host-live kinds by the cells the host draws for them. */
+function segmentWidth(part: ViewSegment): number {
+  if ("text" in part) return Bun.stringWidth(part.text)
+  if (part.kind === "spinner") return 1
+  if (part.kind === "badge") return 1 + (part.label ? 1 + Bun.stringWidth(part.label) : 0)
+  return 0
+}
+
 function protectIdentity(
   parts: ViewSegment[],
   counts: string,
@@ -111,9 +123,8 @@ function protectIdentity(
   const sep = separator(opts)
   const more = opts.glyphs?.more ?? "…"
   const [identity, ...details] = parts
-  if (!identity) return details
-  const room =
-    width - Bun.stringWidth(counts) - 1 - Bun.stringWidth(details.map((part) => part.text).join(""))
+  if (!identity || !("text" in identity)) return details
+  const room = width - Bun.stringWidth(counts) - 1 - details.reduce((sum, part) => sum + segmentWidth(part), 0)
   if (room < 8) return details
   if (Bun.stringWidth(identity.text) <= room) return parts
   const suffixWidth = textCells(more + sep)
@@ -125,7 +136,7 @@ function protectIdentity(
     if (Bun.stringWidth(name + grapheme.segment) > room - suffixWidth) break
     name += grapheme.segment
   }
-  return [{ ...identity, text: `${name}${more}${sep}` }, ...details]
+  return [{ kind: identity.kind, text: `${name}${more}${sep}` }, ...details]
 }
 
 function fold(label: string, value: string, expanded: boolean): ViewLine[] {
@@ -241,7 +252,7 @@ function agentTree(
       const kind: "dim" | "text" = focused ? "text" : "dim"
       // The badge keeps its own colour under an accent selection; inverse and dim rows stay one style.
       const plain = row.agent === selected && !(focused && ACCENT_SELECTION)
-      const selectedParts = (parts: ViewSegment[]) =>
+      const selectedParts = (parts: ViewTextSegment[]) =>
         plain ? parts.map((part) => ({ ...part, kind })) : parts
       // The native two-cell node slot holds the symbol; the row starts at the state word.
       items.push({
@@ -382,7 +393,7 @@ export function createWorkflowView(
                 type: "text",
                 id: `workflow-summary:${run.id}`,
                 lines: [
-                  text(heading.kind === "segments" ? heading.parts.map((part) => part.text).join("") : ""),
+                  text(heading.kind === "segments" ? heading.parts.map(segmentText).join("") : ""),
                   ...headingLines.slice(1),
                   text(
                     "[ focuses the list pane; ] focuses the details pane. Enter in the list focuses details; Enter in details expands or folds the selected entry.",
@@ -424,7 +435,7 @@ export function createWorkflowView(
               innerWidth,
               opts,
             )
-      const counts = heading.kind === "segments" ? heading.parts[0]!.text.slice(0, -sep.length) : "0 agents"
+      const counts = heading.kind === "segments" ? segmentText(heading.parts[0]!).slice(0, -sep.length) : "0 agents"
       const primary =
         heading.kind === "segments" ? protectIdentity(heading.parts.slice(1), counts, innerWidth, opts) : []
       const countRows = hintLines(counts.split(sep), innerWidth, opts)
