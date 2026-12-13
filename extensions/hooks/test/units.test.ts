@@ -276,6 +276,7 @@ test("runHook: env, stdin JSON, cwd and timeout reach runCommand; failures to st
         aborted: false,
         settled: true,
         contained: true,
+        truncated: false,
       }
     },
     projectDir: "/p",
