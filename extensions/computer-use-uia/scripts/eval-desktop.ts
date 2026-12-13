@@ -345,8 +345,9 @@ export async function runEvaluation(options: EvalOptions, dependencies: EvalDepe
 
 async function createDesktopFixture(task: EvalTask, mode: EvalMode): Promise<EvalFixture> {
   // Importing core installs process services: even these imports stay behind the opt-in gate.
-  const [{ EventBus, ExtensionHost, InterceptorRegistry, ToolRegistry }, { setup }] = await Promise.all([
+  const [{ EventBus, InterceptorRegistry, ToolRegistry }, { ExtensionHost }, { setup }] = await Promise.all([
     import("@amira/core"),
+    import("@amira/host"),
     import("../src/extension.ts"),
   ])
   const { mkdtemp, rm } = await import("node:fs/promises")
