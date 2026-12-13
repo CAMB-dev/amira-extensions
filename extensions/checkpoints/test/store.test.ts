@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test"
-import { existsSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { openRepo, type Repo } from "../src/git.ts"
 import { CheckpointStore, collapse, DisabledError, REF_PREFIX, type StoreLimits } from "../src/store.ts"
@@ -320,6 +320,8 @@ test("git variables of a git that started Amira, and the repository's hooks, do 
   // A reference-transaction hook that leaves a mark each time a ref changes.
   const marker = path.join(dir, ".git", "hook-ran")
   write(dir, ".git/hooks/reference-transaction", `#!/bin/sh\necho ran >> "${marker.replaceAll("\\", "/")}"\n`)
+  // Git runs only executable hooks on Unix (Windows has no mode bit).
+  chmodSync(path.join(dir, ".git/hooks/reference-transaction"), 0o755)
   await git(dir, "update-ref", "refs/heads/probe", "HEAD")
   expect(existsSync(marker)).toBe(true)
   rmSync(marker)
