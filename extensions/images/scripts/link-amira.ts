@@ -14,7 +14,7 @@ if (!repo) {
 }
 const dir = path.join(import.meta.dir, "..", "node_modules", "@amira")
 mkdirSync(dir, { recursive: true })
-for (const name of ["api", "tui-kit"]) {
+for (const name of ["api", "ai", "core", "tui-kit"]) {
   const target = path.resolve(repo, "packages", name)
   if (!existsSync(path.join(target, "package.json"))) {
     console.error(`${target} is not an Amira package; is ${repo} an Amira checkout?`)
