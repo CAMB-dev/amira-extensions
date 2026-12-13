@@ -790,10 +790,13 @@ describe("command contracts", () => {
   })
   test("packaging public-only imports, version/index, templates and usage-only skill", async () => {
     const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"))
-    expect(manifest.version).toBe("0.2.0")
+    // The package version is bumped on every change: it must match the index entry, not a literal.
+    expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/)
     expect(manifest.amira.engines.amira).toBe("^0.1.56")
     const index = JSON.parse(await readFile(new URL("../../../index.json", import.meta.url), "utf8"))
-    expect(index.extensions.find((entry: { name: string }) => entry.name === "review").version).toBe("0.1.1")
+    expect(index.extensions.find((entry: { name: string }) => entry.name === "review").version).toBe(
+      manifest.version,
+    )
     const skill = await readFile(new URL("../skills/code-review/SKILL.md", import.meta.url), "utf8")
     expect(skill).toContain("documentation only")
     expect(hash(skill)).toHaveLength(64)
