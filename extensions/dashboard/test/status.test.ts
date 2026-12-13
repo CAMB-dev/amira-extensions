@@ -11,7 +11,7 @@ const states = Object.keys(amira.AGENT_STATUS_BADGES) as amira.AgentStatusState[
 
 for (const state of states) {
   test(`${state}: shared host helper receives the mapped state and padded option`, () => {
-    const parts: amira.ViewSegment[] = [{ kind: "warning", text: `host ${state}` }]
+    const parts: amira.ViewTextSegment[] = [{ kind: "warning", text: `host ${state}` }]
     const helper = mock(() => parts)
     const source = { status: state === "working" ? ("running" as const) : state }
     expect(statusBadge(source, { statusBadge: helper })).toBe(parts)
@@ -68,7 +68,7 @@ test("phase aggregation, card, Summary and steps use shared status semantics wit
     { status: "running", text: "Current step" },
     { status: "queued", text: "Future step" },
   ]
-  const helper = mock((state: amira.AgentStatusState): amira.ViewSegment[] => [
+  const helper = mock((state: amira.AgentStatusState): amira.ViewTextSegment[] => [
     { kind: "warning", text: `@ ${state.padEnd(7)}` },
   ])
   const ctx = { ...fixture.context(), height: 0, statusBadge: helper }
@@ -76,7 +76,7 @@ test("phase aggregation, card, Summary and steps use shared status semantics wit
   const tree = timeline(fixture.data.source, ctx)
   if (tree.type !== "tree") throw new Error("Missing timeline")
   expect(tree.items[1]!.row).toContainEqual({ kind: "warning", text: "@ stopped" })
-  expect(tree.items[1]!.aside?.map((part) => part.text).join("")).toContain("Open diff")
+  expect(tree.items[1]!.aside?.map((part) => ("text" in part ? part.text : "")).join("")).toContain("Open diff")
   const rendered = JSON.stringify(summary(fixture.data.source, agent, ctx))
   for (const state of ["stopped", "done", "working", "queued"]) expect(rendered).toContain(state)
   expect(rendered).not.toContain("✓")
@@ -87,7 +87,7 @@ test("phase aggregation, card, Summary and steps use shared status semantics wit
 test("only visible elapsed content requests a one-second refresh; badges own spinner cadence", () => {
   const fixture = viewFixture()
   const refresh = mock(() => {})
-  const helper = mock((state: amira.AgentStatusState): amira.ViewSegment[] => [{ kind: "text", text: state }])
+  const helper = mock((state: amira.AgentStatusState): amira.ViewTextSegment[] => [{ kind: "text", text: state }])
   const ctx = { ...fixture.context(), requestRefresh: refresh, statusBadge: helper }
   statusBadge("working", ctx)
   expect(refresh).not.toHaveBeenCalled()

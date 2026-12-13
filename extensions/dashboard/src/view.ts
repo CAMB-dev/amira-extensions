@@ -9,7 +9,8 @@ import type {
   UiTreeItem,
   ViewDefinition,
   ViewLine,
-  ViewSegment,
+  ViewTextSegment,
+  ViewTextTone,
 } from "@amira/api"
 import { summarizeTrace } from "@amira/api"
 import { chrome, repeatCells } from "./chrome.ts"
@@ -21,7 +22,7 @@ import { ownCost, traceLogLines } from "./trace.ts"
 
 export const VIEW_KIND = "dashboard"
 const TABS = ["summary", "diff", "logs", "actions", "stats"]
-const part = (text: string, kind: ViewSegment["kind"] = "text"): ViewSegment => ({ text, kind })
+const part = (text: string, kind: ViewTextTone = "text"): ViewTextSegment => ({ text, kind })
 const text = (lines: ViewLine[], id?: string): UiNode => ({ type: "text", id, lines })
 const line = (value: string): ViewLine => ({ kind: "text", text: value })
 const money = (cost?: number) => (cost === undefined ? "cost unknown" : formatCost(cost))

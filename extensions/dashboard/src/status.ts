@@ -59,7 +59,7 @@ export function dashboardStatus(source: amira.AgentStatusSource): DashboardStatu
   return state === "working" ? "running" : state
 }
 
-export function statusTone(source: amira.AgentStatusSource): amira.ViewSegment["kind"] {
+export function statusTone(source: amira.AgentStatusSource): amira.ViewTextTone {
   const state = displayState(source)
   return (amira.AGENT_STATUS_BADGES?.[state] ?? fallback[state]).role
 }
@@ -70,7 +70,7 @@ export function statusBadge(
   opts: Pick<amira.ViewRenderOptions, "statusBadge"> = {},
   api: StatusApi = amira,
   pad = true,
-): amira.ViewSegment[] {
+): amira.ViewTextSegment[] {
   const state = displayState(source, api)
   if (typeof opts.statusBadge === "function") return opts.statusBadge(state, { pad })
   return staticStatusBadge(state, api, pad)
@@ -81,7 +81,7 @@ export function staticStatusBadge(
   source: amira.AgentStatusSource,
   api: StatusApi = amira,
   pad = true,
-): amira.ViewSegment[] {
+): amira.ViewTextSegment[] {
   const state = displayState(source, api)
   const badge = api.AGENT_STATUS_BADGES?.[state] ?? fallback[state]
   // Render options expose no static theme glyph: ASCII is safe for every theme.
@@ -92,7 +92,7 @@ export function staticStatusBadge(
 export function statusMark(
   source: amira.AgentStatusSource,
   opts: amira.ViewRenderOptions,
-): amira.ViewSegment[] {
+): amira.ViewTextSegment[] {
   const badge = statusBadge(source, opts)
   const first = badge[0]
   return first ? [{ ...first, text: first.text.split(" ")[0]! }] : []

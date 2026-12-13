@@ -44,7 +44,7 @@ function lines(fixture: Fixture, id: string): ViewLine[] {
 
 function words(fixture: Fixture, id: string): string[] {
   return lines(fixture, id).map((line) =>
-    line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text,
+    line.kind === "segments" ? line.parts.map((part) => ("text" in part ? part.text : "")).join("") : line.text,
   )
 }
 
@@ -201,7 +201,7 @@ describe("public semantic rendering (not terminal raster snapshots)", () => {
         if (timeline?.type !== "tree") throw new Error("Missing timeline")
         const card = timeline.items.find((item) => item.key === "agent:receipts")!
         const indicator = card.row?.at(-1)
-        expect(indicator?.text).toBe(
+        expect(indicator && "text" in indicator ? indicator.text : undefined).toBe(
           `${"─".repeat(width === 180 ? 14 : 6)}  ${progress === undefined ? "—" : "0%"}`,
         )
         if (progress === undefined) expect(indicator?.kind).toBe("muted")
@@ -293,7 +293,7 @@ describe("public semantic rendering (not terminal raster snapshots)", () => {
     expect(tree.expanded).toBe("all")
     const header = (id: string) => {
       const card = tree.items.find((item) => item.key === `agent:${id}`)!
-      return [...(card.row ?? []), ...(card.aside ?? [])].map((part) => part.text).join("")
+      return [...(card.row ?? []), ...(card.aside ?? [])].map((part) => ("text" in part ? part.text : "")).join("")
     }
     expect(header("payments")).toContain("Pause")
     expect(header("payments")).toContain("Request changes")
@@ -671,7 +671,7 @@ describe("read-only project stage cards", () => {
         const tree = nodes(rendered).find((node) => node.type === "tree")
         if (tree?.type !== "tree") throw new Error("Missing stage timeline")
         const item = tree.items.find((item) => item.key === `agent:${stage.id}`)!
-        const header = item.row!.map((part) => part.text).join("")
+        const header = item.row!.map((part) => ("text" in part ? part.text : "")).join("")
         expect(header).toContain(`Implement · budget stopped · ${costText}`)
         expect(header).not.toContain("failed")
         const card = JSON.stringify(item)

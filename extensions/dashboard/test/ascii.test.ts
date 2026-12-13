@@ -60,8 +60,9 @@ test("multi-cell host rules fit frame, progress and panel cell budgets", () => {
   if (!frame || Array.isArray(frame) || frame.type !== "text") throw new Error("Expected frame")
   const line = frame.lines[0]!
   if (line.kind !== "segments") throw new Error("Expected semantic frame")
-  expect(Bun.stringWidth(line.parts.map((part) => part.text).join(""))).toBe(ctx.width - 17)
-  const progress = tree.items[1]!.row.find((part) => part.text.includes("60%"))!.text
+  expect(Bun.stringWidth(line.parts.map((part) => ("text" in part ? part.text : "")).join(""))).toBe(ctx.width - 17)
+  const progressPart = tree.items[1]!.row.find((part) => "text" in part && part.text.includes("60%"))
+  const progress = progressPart && "text" in progressPart ? progressPart.text : ""
   expect(Bun.stringWidth(progress.match(/^[=-]+/)![0])).toBe(14)
   const ui = dashboardView.ui!(fixture.data, ctx)
   if (ui.type !== "column") throw new Error("Expected dashboard column")
@@ -69,7 +70,7 @@ test("multi-cell host rules fit frame, progress and panel cell budgets", () => {
   if (panel.type !== "column") throw new Error("Expected detail panel")
   const handle = panel.children[0]!.node
   if (handle.type !== "text" || handle.lines[0]!.kind !== "segments") throw new Error("Expected handle")
-  expect(Bun.stringWidth(handle.lines[0]!.parts.map((part) => part.text).join(""))).toBe(ctx.width)
+  expect(Bun.stringWidth(handle.lines[0]!.parts.map((part) => ("text" in part ? part.text : "")).join(""))).toBe(ctx.width)
 })
 
 test("host glyph overrides are used for authored separators, rails, rules and truncation", () => {
