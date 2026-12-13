@@ -220,7 +220,7 @@
     {
       "name": "latex",
       "description": "LaTeX inline and display math, plus math, latex and tex fences as Unicode text or offline KaTeX pictures with the browser and images extensions",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/latex" },
       "engines": { "amira": "^0.1.45" },
       "tags": ["latex", "math", "katex", "markdown"],

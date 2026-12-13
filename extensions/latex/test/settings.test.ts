@@ -2,11 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { HtmlToPngRequest, MarkdownNode, MarkdownRenderContext, Settings } from "@amira/api"
-import { loadSettings } from "../node_modules/@amira/core/src/config/load.ts"
-import { EventBus } from "../node_modules/@amira/core/src/event-bus.ts"
-import { ExtensionHost, type ExtensionHostOptions } from "../node_modules/@amira/core/src/extensions.ts"
-import { InterceptorRegistry } from "../node_modules/@amira/core/src/interceptors.ts"
-import { ToolRegistry } from "../node_modules/@amira/core/src/tool-registry.ts"
+import { EventBus, InterceptorRegistry, ToolRegistry } from "../node_modules/@amira/core/src/index.ts"
+import { ExtensionHost, type ExtensionHostOptions, loadSettings } from "../node_modules/@amira/host/src/index.ts"
 import extension from "../src/index.ts"
 
 let root: string
