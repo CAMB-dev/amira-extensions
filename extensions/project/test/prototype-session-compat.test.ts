@@ -124,13 +124,15 @@ test("historical prototype artifacts remain readable after disposable output is 
   expect(await f.store.readArtifact(saved.artifact)).toEqual(artifact)
 })
 
-const [core, ai, apiModule, builtin] = await Promise.all([
+const [core, host, ai, apiModule, builtin] = await Promise.all([
   loadHostModule<typeof import("@amira/core")>("packages/core/src/index.ts", [
     "Agent",
-    "AgentTree",
-    "OwnedConversationManager",
     "ToolRegistry",
     "InterceptorRegistry",
+  ]),
+  loadHostModule<typeof import("@amira/host")>("packages/host/src/index.ts", [
+    "AgentTree",
+    "OwnedConversationManager",
   ]),
   loadHostModule<typeof import("@amira/ai")>("packages/ai/src/index.ts", ["createAi", "createMockDialect"]),
   loadHostModule<{ API_VERSION: string }>("packages/api/src/index.ts", ["API_VERSION"]),
@@ -139,12 +141,12 @@ const [core, ai, apiModule, builtin] = await Promise.all([
     ["applyPatchTool"],
   ),
 ])
-const available = [core, ai, apiModule, builtin].find((entry) => entry.module === undefined)
+const available = [core, host, ai, apiModule, builtin].find((entry) => entry.module === undefined)
 
 async function hostFixture() {
   const f = await fixture()
-  const { Agent, AgentTree, OwnedConversationManager, ToolRegistry, InterceptorRegistry } =
-    requireHostModule(core)
+  const { Agent, ToolRegistry, InterceptorRegistry } = requireHostModule(core)
+  const { AgentTree, OwnedConversationManager } = requireHostModule(host)
   const { createAi, createMockDialect } = requireHostModule(ai)
   const mock = createMockDialect([])
   const model = createAi({

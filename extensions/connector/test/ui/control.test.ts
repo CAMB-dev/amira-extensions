@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { endpointFor, HubError, newToken, readConfig, writeHubInfo } from "../../src/hub/store.ts"
+import { endpointFor, ensureDir, HubError, newToken, readConfig, writeHubInfo } from "../../src/hub/store.ts"
 import { listenHub } from "../../src/hub/transport.ts"
 import { ConnectorControl } from "../../src/ui/control.ts"
 import { configure, sandbox } from "../hub/helpers.ts"
@@ -35,6 +35,8 @@ test("with the hub stopped, an expired pairing request cannot be approved or den
 test("sending to a hub that predates thread.send says to restart it", async () => {
   const h = sandbox()
   const token = newToken()
+  // The socket lives in the connector directory on Unix (Windows pipes need none).
+  ensureDir(h.home)
   const endpoint = endpointFor(h.home)
   // What a 0.1.1 hub answers for an op it does not know.
   const server = await listenHub(endpoint, token, async () => {

@@ -15,7 +15,7 @@ import { WorkflowRun } from "../src/run.ts"
 import { fakeGroup } from "./fakes.ts"
 
 const lineText = (line: ViewLine) =>
-  line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text
+  line.kind === "segments" ? line.parts.map((part) => ("text" in part ? part.text : "")).join("") : line.text
 
 const dirs: string[] = []
 const cleanup: (() => void)[] = []

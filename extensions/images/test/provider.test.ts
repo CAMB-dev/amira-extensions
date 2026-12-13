@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ExtensionAPI, ImageOpenContext, ImageProvider } from "@amira/api"
+// Importing core installs the host network service that Amira provides to extensions at runtime.
+import "@amira/core"
 import { encode as encodePng } from "fast-png"
 import extension from "../src/index.ts"
 import { ImageFiles } from "../src/provider.ts"

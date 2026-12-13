@@ -24,7 +24,7 @@
     {
       "name": "herdr",
       "description": "Amira's state (working, idle, blocked) and resume command reported to herdr when it runs in a herdr pane, so herdr agent wait and restores work",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/herdr" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["herdr", "terminal", "workspace", "integration", "status"],
@@ -43,7 +43,7 @@
     {
       "name": "review",
       "description": "Experimental bounded independent static code review with saved findings, workflow-backed --deep and GitHub PR diffs: /code-review",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "status": "experimental",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/review" },
       "engines": { "amira": "^0.1.56" },
@@ -53,7 +53,7 @@
     {
       "name": "project",
       "description": "Experimental project discovery, guided design conversations, durable human decisions, a confirmed stage engine, confined prototypes, spec-driven implementation, acceptance and workflow/swarm execution modes: /project",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "status": "experimental",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/project" },
       "engines": { "amira": "^0.1.64" },
@@ -63,7 +63,7 @@
     {
       "name": "computer-use-uia",
       "description": "Experimental any-window Windows desktop control: screenshot-first observations with a UIA tree, coordinate actions and an emergency stop; off by default",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "status": "experimental",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/computer-use-uia" },
       "engines": { "amira": "^0.1.28" },
@@ -73,7 +73,7 @@
     {
       "name": "dashboard",
       "description": "Experimental default dashboard: live sub-agent timeline, agent detail pages and trace replay statistics: /dashboard",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "status": "experimental",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/dashboard" },
       "engines": { "amira": "^0.1.49" },
@@ -112,7 +112,7 @@
     {
       "name": "workflow",
       "description": "Dynamic workflows: TypeScript scripts that orchestrate many sub-agents in the background, with limits, a progress view and resume",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/workflow" },
       "engines": { "amira": "^0.1.52" },
       "tags": ["workflow", "orchestration", "sub-agents", "automation"],
@@ -130,7 +130,7 @@
     {
       "name": "lsp",
       "description": "Language server diagnostics after edits: errors in the files the model changed go back to it with the tool result; also a diagnostics tool and /lsp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/lsp" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["lsp", "diagnostics", "typescript", "python", "rust", "go", "csharp"],
@@ -139,7 +139,7 @@
     {
       "name": "notify",
       "description": "Notifications when Amira needs you: a long turn ended, a question waits, background agents finished; Windows/macOS/Linux desktop, Telegram, Discord, WeCom or any JSON webhook",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/notify" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["notifications", "webhook", "telegram", "discord", "wecom", "desktop"],
@@ -157,7 +157,7 @@
     {
       "name": "todo",
       "description": "A todo list the model keeps for multi-step work (todo_write, todo_read), shown live above the activity line and kept with the session",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/todo" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["todo", "plan", "tasks", "progress"],
@@ -166,7 +166,7 @@
     {
       "name": "share",
       "description": "Export sessions as Markdown or self-contained HTML (secrets redacted), and git helpers: /commit messages, /pr drafts (opened with gh) and /review by a reviewer sub-agent",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/share" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["export", "markdown", "html", "git", "commit", "pull-request", "review", "github"],
@@ -175,7 +175,7 @@
     {
       "name": "hooks",
       "description": "Hooks: your commands on events, e.g. a formatter after each edit, a guard that blocks or asks before risky shell commands, tests after a turn",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/hooks" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["hooks", "formatter", "lint", "guard", "automation"],
@@ -193,7 +193,7 @@
     {
       "name": "checkpoints",
       "description": "Checkpoints and /rewind: a snapshot of the files before each turn, in private git refs, and a way back to any of them (files, or files and conversation)",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/checkpoints" },
       "engines": { "amira": "^0.1.2" },
       "tags": ["checkpoints", "rewind", "undo", "git", "snapshots"],
@@ -202,7 +202,7 @@
     {
       "name": "images",
       "description": "Images in replies drawn in the terminal (Sixel, kitty, iTerm2): local files and http(s) URLs with web_fetch's private-network protection, decoded and encoded off the main thread",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/images" },
       "engines": { "amira": "^0.1.3" },
       "tags": ["images", "sixel", "kitty", "iterm2", "terminal", "markdown"],
@@ -211,7 +211,7 @@
     {
       "name": "mermaid",
       "description": "```mermaid blocks as diagrams: flowcharts and sequence diagrams as Unicode text that fits the width, other types as pictures with the images and browser extensions",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/mermaid" },
       "engines": { "amira": "^0.1.3" },
       "tags": ["mermaid", "diagrams", "flowchart", "sequence", "markdown"],
@@ -220,7 +220,7 @@
     {
       "name": "latex",
       "description": "LaTeX inline and display math, plus math, latex and tex fences as Unicode text or offline KaTeX pictures with the browser and images extensions",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/latex" },
       "engines": { "amira": "^0.1.45" },
       "tags": ["latex", "math", "katex", "markdown"],
@@ -229,7 +229,7 @@
     {
       "name": "connector",
       "description": "Use Amira from chat platforms (Feishu/Lark first): a background hub holds the bot connection and runs one Amira session per chat thread; set up with a scan-to-create QR code and manage it with /connector",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "status": "experimental",
       "source": { "git": "https://github.com/CAMB-dev/amira-extensions.git", "path": "extensions/connector" },
       "engines": { "amira": "^0.1.73" },

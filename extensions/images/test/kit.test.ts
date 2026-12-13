@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { FakeTerminal, ImageStore, LiveRenderer, MarkdownStream } from "@amira/tui-kit"
+import { type Component, FakeTerminal, FullScreenRenderer, ImageStore } from "@amira/tui-kit"
 import { encode as encodePng } from "fast-png"
 import { VirtualScreen } from "../node_modules/@amira/tui-kit/test/screen.ts"
 import { ImageFiles } from "../src/provider.ts"
@@ -27,7 +27,7 @@ function store(protocol: "sixel" | "kitty" | "iterm2", files = new ImageFiles())
   })
 }
 
-test("inline: the image is drawn in order, between the text around it", async () => {
+test("full screen: the image is drawn at its place, between the text around it", async () => {
   const term = new FakeTerminal(30, 12)
   const screen = new VirtualScreen(30, 12)
   const write = term.write.bind(term)
@@ -35,19 +35,24 @@ test("inline: the image is drawn in order, between the text around it", async ()
     write(d)
     screen.write(d)
   }
-  const m = new MarkdownStream({ hyperlinks: false, images: store("sixel") })
-  const r = new LiveRenderer(term, m)
-  r.start()
-  m.append("before\n\n![cat](cat.png)\n\nafter\n\nmore")
-  r.render()
-  for (let i = 0; i < 100 && !screen.images.length; i++) {
-    await Bun.sleep(20)
-    r.render()
-  }
+  const source = store("sixel").screen({ url: "cat.png" })
+  while (source.state === "loading") await Bun.sleep(5)
   // 40×60 pixels: 4 columns, 3 rows.
-  expect(screen.images).toEqual([{ protocol: "sixel", row: 2, col: 0, rows: 3, cols: 4 }])
-  expect(screen.lines.slice(0, 8)).toEqual(["before", "", "▓▓▓▓", "▓▓▓▓", "▓▓▓▓", "", "after", ""])
-  r.stop()
+  const image = source.image(30, 12)!
+  await new Promise<void>((r) => image.whenReady(r))
+  const scene: Component = {
+    render: (_width, ctx) => {
+      ctx.place?.({ image, row: 2, col: 0, from: 0, to: image.rows, key: "cat" })
+      return ["before", "", "", "", "", "after", "more"]
+    },
+  }
+  const full = new FullScreenRenderer(term, scene)
+  full.open()
+  expect(screen.images).toEqual([
+    expect.objectContaining({ protocol: "sixel", screenRow: 2, col: 0, rows: 3, cols: 4 }),
+  ])
+  expect(screen.lines.slice(0, 8)).toEqual(["before", "", "▓▓▓▓", "▓▓▓▓", "▓▓▓▓", "after", "more", ""])
+  full.close()
 })
 
 test("each protocol's sequence, sized to fit", async () => {

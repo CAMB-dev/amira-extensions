@@ -7,7 +7,7 @@ import {
   type SubagentInfo,
   summarizeTrace,
   type TraceRecord,
-  type ViewSegment,
+  type ViewTextSegment,
 } from "@amira/api"
 import { agentsOf } from "../src/source.ts"
 import { createTraceSource, traceLogLines } from "../src/trace.ts"
@@ -454,7 +454,7 @@ test("trace details keep immutable static badges even when a live host helper is
     }).session,
   )
   const cached = source.details("root")!
-  const helper = mock((state: AgentStatusState): ViewSegment[] => [{ kind: "accent", text: `host ${state}` }])
+  const helper = mock((state: AgentStatusState): ViewTextSegment[] => [{ kind: "accent", text: `host ${state}` }])
   const themed = source.details("root", { statusBadge: helper })!
   expect(helper).not.toHaveBeenCalled()
   expect(themed).toBe(cached)

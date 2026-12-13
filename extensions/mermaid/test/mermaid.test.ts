@@ -23,7 +23,7 @@ function setup(o: { mode?: "auto" | "text" | "image"; browser?: boolean; fail?: 
   } as unknown as ExtensionAPI
   const r = mermaidRenderer(api)
   const render = (code: string, images: boolean, width = 60) =>
-    r.render(node(code), { width, images, maxImageRows: 20 })
+    r.render(node(code), { width, images, maxImageRows: 20, theme: { dark: true } })
   return { r, render, renders, errors, png }
 }
 
@@ -105,12 +105,14 @@ test("the browser is looked up only for a picture; a huge diagram is not laid ou
     reportError: () => {},
   } as unknown as ExtensionAPI
   const r = mermaidRenderer(api)
-  r.render(node(FLOW), { width: 60, images: true, maxImageRows: 20 })
+  r.render(node(FLOW), { width: 60, images: true, maxImageRows: 20, theme: { dark: true } })
   expect(lookups).toBe(0)
-  r.render(node(PIE), { width: 60, images: true, maxImageRows: 20 })
+  r.render(node(PIE), { width: 60, images: true, maxImageRows: 20, theme: { dark: true } })
   expect(lookups).toBe(1)
   const huge = `flowchart TD\n${Array.from({ length: 3000 }, (_, i) => `  n${i} --> n${i + 1}`).join("\n")}`
-  expect(r.render(node(huge), { width: 60, images: false, maxImageRows: 20 })).toBeUndefined()
+  expect(
+    r.render(node(huge), { width: 60, images: false, maxImageRows: 20, theme: { dark: true } }),
+  ).toBeUndefined()
 })
 
 test("the page: mermaid bundled inline, the source as a safe literal, strict security, no network", () => {

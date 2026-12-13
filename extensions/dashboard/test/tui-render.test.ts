@@ -89,7 +89,7 @@ describe.skipIf(!available)("dashboard in the real TUI viewer", () => {
     })
   }
 
-  test("audit: Tab stays in widgets and the host advertises F6 for input", () => {
+  test("audit: Tab stays in widgets and the hidden input offers no route to it", () => {
     let focused: string | undefined
     const fixture = viewFixture()
     const viewer = new tui.ExtensionViewer(
@@ -114,8 +114,10 @@ describe.skipIf(!available)("dashboard in the real TUI viewer", () => {
       viewer.handleInput(kit.key("tab", { shift: true }))
       render()
       expect(focused).toBe(before)
-      // The host bolds hint keys even in the mono theme.
-      expect(kit.stripAnsi(viewer.focusHint(kit.monoTheme, 180))).toContain("f6 → input")
+      // A full-screen page that does not claim the input hides it, so the host offers no
+      // "f6 → input" route; a page that claims it (view-input, API 0.1.74) gets that hint.
+      expect(viewer.input).toBeUndefined()
+      expect(kit.stripAnsi(viewer.focusHint(kit.monoTheme, 180))).not.toContain("→ input")
     } finally {
       viewer.dispose()
     }

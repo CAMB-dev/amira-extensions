@@ -14,7 +14,7 @@ if (!repo) {
 const dir = path.join(import.meta.dir, "..", "node_modules", "@amira")
 mkdirSync(dir, { recursive: true })
 // Core is linked only for isolated host/settings integration tests, not runtime imports.
-for (const name of ["api", "core", "ai", "ai-shared", "net", "proc", "text-width"]) {
+for (const name of ["api", "core", "host", "ai", "proc"]) {
   const target = path.resolve(repo, "packages", name)
   if (!existsSync(path.join(target, "package.json"))) {
     console.error(`${target} is not an Amira package; is ${repo} an Amira checkout?`)

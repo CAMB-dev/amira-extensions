@@ -14,6 +14,7 @@ interface TestScreen {
 interface FrontendHost {
   ai: typeof import("@amira/ai")
   core: typeof import("@amira/core")
+  host: typeof import("@amira/host")
   app: { runInteractive(options: Record<string, unknown>): Promise<number> }
   files: { fileList(list: () => Promise<string[]>): unknown }
   builtin: {
@@ -28,17 +29,19 @@ interface FrontendHost {
 }
 
 async function loadFrontend(): Promise<HostModule<FrontendHost>> {
-  const [ai, core, app, files, builtin, patch, harness, kit, screen] = await Promise.all([
+  const [ai, core, host, app, files, builtin, patch, harness, kit, screen] = await Promise.all([
     loadHostModule<FrontendHost["ai"]>("packages/ai/src/index.ts", ["createAi", "createMockDialect"]),
     loadHostModule<FrontendHost["core"]>("packages/core/src/index.ts", [
       "Agent",
-      "AgentTree",
-      "CommandHost",
       "EventBus",
-      "ExtensionHost",
       "InterceptorRegistry",
       "SessionStore",
       "ToolRegistry",
+    ]),
+    loadHostModule<FrontendHost["host"]>("packages/host/src/index.ts", [
+      "AgentTree",
+      "CommandHost",
+      "ExtensionHost",
     ]),
     loadHostModule<FrontendHost["app"]>("packages/tui/src/app.ts", ["runInteractive"]),
     loadHostModule<FrontendHost["files"]>("packages/tui/src/file-index.ts", ["fileList"]),
@@ -57,7 +60,7 @@ async function loadFrontend(): Promise<HostModule<FrontendHost>> {
     loadHostModule<FrontendHost["kit"]>("packages/tui-kit/src/index.ts", ["FakeTerminal"]),
     loadHostModule<FrontendHost["screen"]>("packages/tui-kit/test/screen.ts", ["VirtualScreen"]),
   ])
-  const missing = [ai, core, app, files, builtin, patch, harness, kit, screen].find(
+  const missing = [ai, core, host, app, files, builtin, patch, harness, kit, screen].find(
     (entry) => entry.module === undefined,
   )
   if (missing) return { reason: missing.reason! }
@@ -76,6 +79,7 @@ async function loadFrontend(): Promise<HostModule<FrontendHost>> {
     module: {
       ai: requireHostModule(ai),
       core: requireHostModule(core),
+      host: requireHostModule(host),
       app: requireHostModule(app),
       files: requireHostModule(files),
       builtin: { ...requireHostModule(builtin), ...requireHostModule(patch) },

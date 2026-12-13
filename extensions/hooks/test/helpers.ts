@@ -3,7 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import { createAi, createMockDialect, type MockStep } from "@amira/ai"
 import { type AnyEvent, type CommandContext, defineTool, textResult } from "@amira/api"
-import { Agent, EventBus, ExtensionHost, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { Agent, EventBus, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { ExtensionHost } from "@amira/host"
 import { createHooksExtension, type HooksDeps } from "../src/index.ts"
 
 export interface SetupOptions {

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { CommandContext, EventMap, Settings, SpawnGroupInfo } from "@amira/api"
-import { EventBus, ExtensionHost, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { EventBus, InterceptorRegistry, ToolRegistry } from "@amira/core"
+import { ExtensionHost } from "@amira/host"
 import { createNotifyExtension } from "../src/index.ts"
 import { fakeFetch, fakeRun, fakeTimers } from "./fakes.ts"
 

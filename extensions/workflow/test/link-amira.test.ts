@@ -29,7 +29,7 @@ function fixture(name: (typeof names)[number]) {
   const root = mkdtempSync(path.join(tmpdir(), "amira-api-link-"))
   const checkout = path.join(root, "checkout")
   const extension = path.join(root, "extension")
-  for (const pkg of ["api", "ai", "core", "proc", "tui", "tui-kit"]) {
+  for (const pkg of ["api", "ai", "core", "host", "proc", "tui", "tui-kit"]) {
     const dir = path.join(checkout, "packages", pkg)
     mkdirSync(dir, { recursive: true })
     writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: `@amira/${pkg}` }))
@@ -60,7 +60,11 @@ for (const name of names) {
         expect(f.run().exitCode).toBe(0)
         expect(readdirSync(path.join(f.extension, "node_modules"))).toEqual(["@amira"])
         const expected =
-          name === "dashboard" ? ["ai", "api", "tui", "tui-kit"] : ["ai", "api", "core", "proc"]
+          name === "dashboard"
+            ? ["ai", "api", "tui", "tui-kit"]
+            : name === "swarm"
+              ? ["ai", "api", "core", "host", "proc"]
+              : ["ai", "api", "core", "proc"]
         expect(readdirSync(path.join(f.extension, "node_modules/@amira")).sort()).toEqual(expected)
         for (const pkg of expected) {
           const link = path.join(f.extension, "node_modules/@amira", pkg)

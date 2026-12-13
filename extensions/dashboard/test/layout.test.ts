@@ -12,7 +12,8 @@ test("a truncated phase name keeps a gap before its description", () => {
   const fixture = viewFixture()
   const tree = timeline(fixture.data.source, { ...fixture.context(), height: 0 })
   if (tree.type !== "tree") throw new Error("Missing timeline")
-  const name = tree.items[0]!.row[0]!.text
+  const nameSegment = tree.items[0]!.row[0]!
+  const name = "text" in nameSegment ? nameSegment.text : ""
   expect(name.endsWith(" ")).toBe(true)
   expect(Bun.stringWidth(name)).toBe(16)
 })
@@ -117,7 +118,7 @@ test("the narrow Summary heading uses the unpadded badge in prose", () => {
   const agent = fixture.snapshot.phases[1]!.groups[0]!.agents[0]!
   const node = summary(fixture.data.source, agent, fixture.context(80))
   const heading = node.type === "text" ? node.lines[0] : undefined
-  const text = heading?.kind === "segments" ? heading.parts.map((part) => part.text).join("") : ""
+  const text = heading?.kind === "segments" ? heading.parts.map((part) => ("text" in part ? part.text : "")).join("") : ""
   expect(text).toMatch(/done · /)
   expect(text).not.toMatch(/done {2,}/)
 })

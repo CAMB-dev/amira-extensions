@@ -204,11 +204,15 @@ frontendSuite("frontend-prototype", () => {
       expect(f.mock.requests).toHaveLength(5)
       // Reopening also completes durable controller bookkeeping. Await this
       // command's own output/completion instead of racing only the focus chrome.
-      await f.command("prototype alpha", "File tools may write only inside this variant's directory.", 60_000)
+      await f.command("prototype alpha", "File tools may write only inside this variant's directory.", 60_000, {
+        drawn: false,
+      })
       await f.visible("main idle")
       expect(f.mock.requests).toHaveLength(5)
       expect((await savedConversation(f)).id).toBe(saved.id)
       await returnToMain(f)
+      // The boundary notice was printed in main before focus moved: it is there on return.
+      expect(f.all().replace(/\s+/g, " ")).toContain("File tools may write only inside this")
       f.send("prototype choose")
       await f.dialog("Choose a prototype variant", 60_000)
       expect(f.live()).toContain("None")

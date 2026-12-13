@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test"
-import type { AgentStatusState, Message, SessionControl, TraceRecord, UiNode, ViewSegment } from "@amira/api"
+import type { AgentStatusState, Message, SessionControl, TraceRecord, UiNode, ViewTextSegment } from "@amira/api"
 import { agentsOf } from "../src/source.ts"
 import { dashboardView, performAction } from "../src/view.ts"
 import { projectFixture } from "./project-fixture.ts"
@@ -254,7 +254,7 @@ test("trace-page historical working badges stay static in Logs and Stats", async
   const s = setup()
   s.records.push({ type: "status", at: 40, status: "working" })
   await performAction(s.data, s.control, "open-trace", "payments")
-  const helper = mock((state: AgentStatusState): ViewSegment[] => [{ kind: "accent", text: `host ${state}` }])
+  const helper = mock((state: AgentStatusState): ViewTextSegment[] => [{ kind: "accent", text: `host ${state}` }])
   const ctx = { ...s.context(), statusBadge: helper }
   dashboardView.ui!(s.data, ctx)
   expect(helper).not.toHaveBeenCalled()

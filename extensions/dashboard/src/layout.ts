@@ -1,4 +1,12 @@
-import type { UiContext, UiNode, UiTreeItem, ViewLine, ViewSegment } from "@amira/api"
+import type {
+  UiContext,
+  UiNode,
+  UiTreeItem,
+  ViewLine,
+  ViewSegment,
+  ViewTextSegment,
+  ViewTextTone,
+} from "@amira/api"
 import { chrome, repeatCells } from "./chrome.ts"
 import { formatCost } from "./format.ts"
 import {
@@ -11,8 +19,10 @@ import {
 } from "./source.ts"
 import { dashboardStatus, displayState, statusBadge, statusMark, statusTone } from "./status.ts"
 
-const part = (text: string, kind: ViewSegment["kind"] = "text"): ViewSegment => ({ text, kind })
+const part = (text: string, kind: ViewTextTone = "text"): ViewTextSegment => ({ text, kind })
 const segments = (parts: ViewSegment[]): ViewLine => ({ kind: "segments", parts })
+/** Plain text of a segment; live host kinds (spinner, badge) draw none. */
+const segmentText = (part: ViewSegment): string => ("text" in part ? part.text : "")
 const text = (lines: ViewLine[], id?: string): UiNode => ({ type: "text", id, lines })
 /** Local wall-clock time, like the transcript and swarm events; a fixed-width slot. */
 export const clock = (at?: number) =>
@@ -278,7 +288,7 @@ export function timeline(source: DashboardSource, ctx: UiContext, selected?: str
             text([
               segments([
                 part(
-                  `  ${detail?.summary.map((line) => (line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text)).join(" ") || agent.task}`,
+                  `  ${detail?.summary.map((line) => (line.kind === "segments" ? line.parts.map(segmentText).join("") : line.text)).join(" ") || agent.task}`,
                   "muted",
                 ),
               ]),
@@ -419,7 +429,7 @@ export function summary(source: DashboardSource, agent: DashboardAgent, ctx: UiC
         segments(stageHeading(agent, ctx)),
         ...(remaining ? [{ kind: "text" as const, text: remaining }] : []),
         ...(detail?.summary ?? []).filter((line) => {
-          const value = line.kind === "segments" ? line.parts.map((part) => part.text).join("") : line.text
+          const value = line.kind === "segments" ? line.parts.map(segmentText).join("") : line.text
           return ![
             remaining,
             agent.task,

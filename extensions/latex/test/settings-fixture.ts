@@ -1,5 +1,5 @@
 import type { Settings } from "@amira/api"
-import { ExtensionSettingsRegistry } from "../node_modules/@amira/core/src/extension-settings.ts"
+import { ExtensionSettingsRegistry } from "../node_modules/@amira/host/src/extension-settings.ts"
 
 /** Uses the real host validator without any settings file reads, writes, or home discovery. */
 export function settingsRegistry(settings: Settings = {}) {

@@ -7,7 +7,7 @@ if (!repo) {
   console.error("usage: bun run link-amira <path to an Amira checkout>")
   process.exit(2)
 }
-const names = ["api", "ai", "ai-shared", "text-width"]
+const names = ["api"]
 const optional: string[] = []
 const modules = path.join(import.meta.dir, "..", "node_modules")
 const scope = path.join(modules, "@amira")
