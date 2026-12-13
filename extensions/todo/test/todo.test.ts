@@ -10,7 +10,8 @@ import {
   type ToolResult,
   toolResultText,
 } from "@amira/api"
-import { Agent, EventBus, ExtensionHost, InterceptorRegistry, SessionStore, ToolRegistry } from "@amira/core"
+import { Agent, EventBus, InterceptorRegistry, SessionStore, ToolRegistry } from "@amira/core"
+import { ExtensionHost } from "@amira/host"
 import {
   createTodoExtension,
   DATA_KEY,
