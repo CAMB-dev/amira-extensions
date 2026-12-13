@@ -6,10 +6,15 @@
   "type": "module",
   "scripts": {
     "link-amira": "bun scripts/link-amira.ts",
-    "typecheck": "bunx tsc --noEmit",
-    "lint": "bunx biome check src test scripts package.json tsconfig.json biome.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check src test scripts package.json tsconfig.json biome.json",
     "test": "bun test ./test/unit.test.ts ./test/helper.test.ts ./test/safety.test.ts ./test/perception.test.ts ./test/perception-helper.test.ts ./test/stop-rule.test.ts ./test/eval.test.ts ./test/eval-runner.test.ts ./test/desktop-script.test.ts ./test/custody.test.ts",
     "eval:desktop": "bun scripts/eval-desktop.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.14",
+    "@types/bun": "^1.4.2",
+    "typescript": "^7.0.2"
   },
   "amira": {
     "status": "experimental",
