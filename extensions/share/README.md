@@ -112,8 +112,8 @@ printed most severe first: severity, `file:line`, the problem, and how it goes w
 runs on `reviewModel`, else `agents.reviewer.model`, else the session's model.
 
 The commands run alongside the conversation: you can keep typing while the model drafts or
-reviews. The sub-agent they start is an ordinary one of the session, so `/agents` lists it and
-`/agents stop` stops it.
+reviews. The sub-agent they start is an ordinary one of the session, so the `/tasks` hub lists it and
+stops it with `x`.
 
 ## Settings
 

@@ -36,7 +36,7 @@ Changes apply immediately and cancel any current prediction. Invalid settings us
 
 ## Cost and privacy
 
-**Predictions make paid model requests**, even if you ignore them or they return nothing. Usage is accounted by Amira in the current session, visible in `/cost` under `prompt-suggest`, and subject to the session's budget. Requests cancelled after starting may still incur usage. The extension requests a small output, but reasoning models can use additional tokens. Use a cheaper configured model or disable predictions to control cost.
+**Predictions make paid model requests**, even if you ignore them or they return nothing. Usage is accounted by Amira in the current session, visible in `/usage` under `prompt-suggest`, and subject to the session's budget. Requests cancelled after starting may still incur usage. The extension requests a small output, but reasoning models can use additional tokens. Use a cheaper configured model or disable predictions to control cost.
 
 The prediction request **sends conversation context to the configured model's provider**. With no model override, that is the session model and full current context, including any files, tool results or attachments already in it. With an override, recent user/assistant text excerpts are sent to that model's provider instead. Suggestions and counters are not stored by this extension; Amira's normal usage accounting still applies.
 

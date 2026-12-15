@@ -68,7 +68,7 @@ export const projectSourceId = (id: string) =>
   `project.${/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : `key.${Buffer.from(id, "utf16le").toString("hex")}`}`
 const stages = ["design", "prototype", "implement", "accept", "ship"] as const
 const lines = (text: string): ViewLine[] => text.split("\n").map((text) => ({ kind: "text", text }))
-/** Mirrors the host status bar and /cost thresholds without importing another extension. */
+/** Mirrors the host status bar and /usage thresholds without importing another extension. */
 const money = (usd: number): string => {
   if (usd < 0) return -usd < 0.00005 ? ">-$0.0001" : `-${money(-usd)}`
   if (usd >= 1) return `$${usd.toFixed(2)}`

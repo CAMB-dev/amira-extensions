@@ -439,7 +439,7 @@ After that exact old helper's native exit is confirmed, `/uia resume` followed b
 refused; resume alone does not permit overlapping helpers.
 The watchdog holds jobs across helper replacement; restarted helpers read only their own client's authenticated
 journal and invalidate old window refs. Session end, host exit/unload,
-**`/jobs stop` on the computer-use-uia lifetime job**, and **extension reload** end all launched
+**stopping the computer-use-uia lifetime job in `/tasks`**, and **extension reload** end all launched
 apps, including windowed apps with unsaved changes. Watchdog EOF drains that watchdog's retained
 jobs; it does not discard the independent owner's authority over earlier generations. **Extension reload does not call the client's
 `stop()` method**: cleanup relies on the extension-owned sentinel dying and the owners'

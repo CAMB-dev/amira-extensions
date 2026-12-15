@@ -305,7 +305,7 @@ async function restoredFixture() {
   }
 }
 
-test("session restart restores saved panel cost, cap and stop without /cost or writes", async () => {
+test("session restart restores saved panel cost, cap and stop without /usage or writes", async () => {
   const f = await restoredFixture()
   // A committed journal ahead of the projection must be displayed, not repaired by a panel read.
   await expect(
