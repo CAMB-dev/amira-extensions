@@ -13,4 +13,6 @@ export { localPath } from "./source.ts"
  */
 export default defineExtension((api) => {
   api.registerImageProvider(new ImageFiles())
+  // Older hosts still draw Markdown images, even without tool previews.
+  api.decorateToolRenderer?.("codex_generate_image", (below) => ({ ...below, previewImage: true }))
 })

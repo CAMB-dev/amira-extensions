@@ -67,13 +67,20 @@ export interface LarkSetupDeps {
 
 let cached: Promise<LarkSetupDeps> | undefined
 
+/** What renderQr gives when no code can be drawn: the caller shows the link. */
+function linkOnly(): QrRender {
+  return { style: "link", lines: [], cols: 0, rows: 0, version: 0 }
+}
+
 /** Loads the setup modules on first use (typed dynamic imports, so tsc checks the shapes above). */
 export function loadLarkSetupDeps(): Promise<LarkSetupDeps> {
   cached ??= (async (): Promise<LarkSetupDeps> => {
     const [register, auth, qr] = await Promise.all([
       import("../adapters/lark/register.ts"),
       import("../adapters/lark/auth.ts"),
-      import("../qr/render.ts"),
+      // Only the "create the bot app" flow draws a code; if the QR module cannot load, setup
+      // still works and that flow shows the link alone.
+      import("../qr/render.ts").catch(() => undefined),
     ])
     return {
       // A start only ever comes from beginRegistration, so it carries B's host bookkeeping too.
@@ -81,7 +88,7 @@ export function loadLarkSetupDeps(): Promise<LarkSetupDeps> {
       waitForRegistration: (start, opts) =>
         register.waitForRegistration(start as unknown as RegistrationStartB, opts),
       checkLarkApp: auth.checkLarkApp,
-      renderQr: qr.renderQr,
+      renderQr: qr?.renderQr ?? linkOnly,
     }
   })()
   cached.catch(() => {

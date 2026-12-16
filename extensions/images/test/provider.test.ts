@@ -245,3 +245,19 @@ test("the extension registers its provider", async () => {
   } as unknown as ExtensionAPI)
   expect(providers.map((p) => p.id)).toEqual(["images"])
 })
+
+test("generated images preview automatically without replacing the tool's own presenter", async () => {
+  const names: string[] = []
+  const summary = () => "draw a lighthouse"
+  const api: Pick<ExtensionAPI, "registerImageProvider" | "decorateToolRenderer"> = {
+    registerImageProvider: () => () => {},
+    decorateToolRenderer(name, decorate) {
+      names.push(name)
+      expect(decorate(undefined).previewImage).toBe(true)
+      expect(decorate({ summary })).toMatchObject({ previewImage: true, summary })
+      return () => {}
+    },
+  }
+  await extension(api as ExtensionAPI)
+  expect(names).toEqual(["codex_generate_image"])
+})

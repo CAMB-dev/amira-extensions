@@ -11,6 +11,18 @@ amira ext install images
 
 Needs Amira extension API 0.1.3 or later (image providers).
 
+## Generated images
+
+When `codex_generate_image` returns a picture, Amira's fullscreen transcript previews the
+first attached image below the saved path. No Markdown reply or second model call is
+needed. The preview uses the attachment itself, not a path or URL parsed from the result.
+Summary and full detail show the picture; collapsed detail hides it. A failed call or an
+unsupported terminal keeps the text result.
+
+This needs a host with `ToolPresenter.previewImage` and a separate tool that generates
+images. Older hosts still display standalone Markdown images. Restart after updating the
+host; for extension-only updates, `/reload` is enough.
+
 ## Where it works
 
 Amira decides whether the terminal draws images (`tui.images`: `"auto"`, the default, asks
