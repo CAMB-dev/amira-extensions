@@ -7,8 +7,8 @@ description: How to write workflow scripts for the workflow tool (fan-out and ve
 
 A workflow is a TypeScript script that orchestrates many sub-agents deterministically. The
 `workflow` tool runs it in the background and sends you its return value as a message when it
-ends. Reach for one when it clearly helps: many agents fanning out, agents checking each
-other's work, or a long pipeline; for one or two sub-agents use the agent tool. Calling the tool
+ends. Use one when the work calls for it: many agents fanning out, agents checking each
+other's work, or a long pipeline; a couple of independent tasks need only the agent tool. Calling the tool
 proposes the workflow: when settings and the current permission mode require confirmation,
 the user sees its name, description, phases and estimated size, and approves or declines it.
 The default follows the permission mode: auto starts without asking; edits and plan ask.
@@ -110,9 +110,10 @@ return [...seen]
 
 ## Limits, progress and resume
 
-- A run has limits from settings `workflow`: at most 30 agents in all and 6 at once by
-  default, and an optional token budget. An `agent()` past the limit rejects; keep fan-outs
-  proportional (tens of agents, not hundreds).
+- A run has limits from settings `extensions.workflow`: `maxAgents` (30 in all by default) and
+  `maxConcurrent` (6 at once by default), plus an optional token budget; all can be raised. An
+  `agent()` past the limit rejects. Size the fan-out to the number of independent pieces the work
+  really has; an agent with nothing useful to do is waste.
 - The user watches with `/workflow view`, and can stop a run with `/workflow stop`.
 - Every finished `agent()` result is journaled. To resume a failed or stopped run, call the
   tool with `resume: "<run id>"` (and `script` to use an edited script): calls up to the first
